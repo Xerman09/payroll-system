@@ -33,6 +33,7 @@ export default function Navbar() {
 
   const handleLogout = () => {
     setLoggingOut(true);
+    void fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined); // clears the server session cookie
     localStorage.removeItem("user");
     sessionStorage.clear();
 

@@ -13,6 +13,7 @@ export default function useSessionTimeout(minutes: number) {
       if (timeout) clearTimeout(timeout);
       timeout = setTimeout(() => {
         sessionStorage.removeItem("user"); // <-- sessionStorage now
+        void fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined); // clears the server session cookie
         router.replace("/auth/login");
       }, minutes * 60 * 1000);
     };

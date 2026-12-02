@@ -1,11 +1,19 @@
 import { NextResponse } from "next/server";
-import { signJWT } from "@/lib/auth";
 import { compare } from "bcryptjs";
 import { resolveApiConfig, buildForwardHeaders } from "@/lib/api-helper";
+import { SESSION_COOKIE, isHttpsRequest, sessionCookieOptions, sessionSecret, signSession } from "@/lib/session";
 
 
 export async function POST(req: Request) {
   try {
+    const secret = sessionSecret();
+    if (!secret) {
+      console.error("[Login] JWT_SECRET is not set; sign-in is refused until it is configured for this site.");
+      return NextResponse.json(
+        { status: "error", message: "Sign-in is not configured on this server." },
+        { status: 503 }
+      );
+    }
     const config = await resolveApiConfig();
     if (!config) {
       return NextResponse.json(
@@ -129,14 +137,16 @@ export async function POST(req: Request) {
       isApprover,
     };
 
-    // Sign into a JWT for tamper-proof transport
-    const token = await signJWT(safeUser);
+    // Sign into a JWT for tamper-proof transport; the same token is the httpOnly session cookie the server checks
+    const token = await signSession({ ...safeUser, company_id: config.id }, secret);
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       status: "success",
       user: safeUser,
       user_token: token,
     });
+    response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(isHttpsRequest(req)));
+    return response;
   } catch {
     return NextResponse.json(
       { status: "error", message: "Internal server error" },
