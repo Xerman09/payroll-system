@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { CompanyConfig, getCompanyById } from "./companies";
+import { type CompanyConfig, getCompanyById } from "./companies";
+import { isAllowedProxyPath, ProxyPathError } from "./proxy-paths";
 
 export type { CompanyConfig };
 
@@ -88,6 +89,7 @@ export function buildProxyUrl(reqUrl: string, apiBase: string): string {
   const url = new URL(reqUrl);
   const pathValue = url.searchParams.get("path") || "";
   url.searchParams.delete("path");
+  if (!isAllowedProxyPath(pathValue)) throw new ProxyPathError(pathValue);
 
   // Construct the downstream URL safely
   const downstreamUrl = new URL(apiBase.replace(/\/+$/, ""));

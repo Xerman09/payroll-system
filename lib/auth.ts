@@ -1,8 +1,5 @@
 import { SignJWT, jwtVerify, type JWTPayload as JosePayload } from "jose";
-
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || "payroll_system_default_secret_key_2026"
-);
+import { sessionSecret } from "./session";
 
 export interface JWTPayload {
   user_id: string | number;
@@ -21,19 +18,23 @@ export interface JWTPayload {
  * Sign a user object into a JWT token.
  */
 export async function signJWT(payload: JWTPayload) {
+  const secret = sessionSecret();
+  if (!secret) throw new Error("JWT_SECRET is not set");
   return await new SignJWT(payload as JosePayload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("15m") // Reduced to 15 minutes per user request
-    .sign(SECRET_KEY);
+    .sign(secret);
 }
 
 /**
  * Verify a JWT token and return the payload.
  */
 export async function verifyJWT(token: string) {
+  const secret = sessionSecret();
+  if (!secret) return null;
   try {
-    const { payload } = await jwtVerify(token, SECRET_KEY);
+    const { payload } = await jwtVerify(token, secret);
     return payload;
   } catch {
     return null;
