@@ -43,6 +43,7 @@ const initialHeader: BasicThirteenthMonthHeader = {
   divisor: 12,
   deduct_late_undertime: true,
   include_paid_leave: false,
+  forecasted_months: [`${currentYear}-12`],
   status: "CALCULATED",
   department_filter: "ALL",
   notes: "DOLE PD 851 statutory computation: Total Basic Salary Earned ÷ 12",

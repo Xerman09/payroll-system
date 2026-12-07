@@ -237,6 +237,7 @@ export function computeBasicEmployeeLines(
   });
 
   const monthIntervals = getMonthIntervals(startYmd, endYmd);
+  const forecastedSet = new Set(header.forecasted_months || []);
 
   const lines: BasicThirteenthMonthLine[] = activeUsers.map((u) => {
     const userId = Number(u.user_id || u.id);
@@ -269,6 +270,8 @@ export function computeBasicEmployeeLines(
     const userManual = manualAdjustments[userId] || {};
     const monthlyOverrides = userManual.monthly_basic || {};
 
+    const hireDateStr = u.user_dateOfHire ? String(u.user_dateOfHire).slice(0, 10) : null;
+
     const monthlyBreakdown: BasicMonthItem[] = monthIntervals.map((mi) => {
       const cutoffsInMonth = cutoffBreakdown.filter((item) => {
         const itemMonth = item.cutoff_end ? item.cutoff_end.slice(0, 7) : item.cutoff_start.slice(0, 7);
@@ -278,19 +281,36 @@ export function computeBasicEmployeeLines(
       const actualBasic = round2(
         cutoffsInMonth.reduce((sum, item) => sum + item.net_basic_earned, 0)
       );
+
+      // Fixed/forecasted month uses employee's full monthly basic salary rate
+      // (unless employee was hired after that month ended)
+      const isForecasted = forecastedSet.has(mi.key);
+      const [miYear, miMonth] = mi.key.split("-").map(Number);
+      const monthLastDay = format(new Date(miYear, miMonth, 0), "yyyy-MM-dd");
+      const hiredAfterMonth = Boolean(hireDateStr && hireDateStr > monthLastDay);
+      const baselineBasic = isForecasted
+        ? hiredAfterMonth
+          ? 0
+          : round2(monthlySalary)
+        : actualBasic;
+
       const hasOverride =
         monthlyOverrides[mi.key] !== undefined && monthlyOverrides[mi.key] !== null;
-      const effectiveBasic = hasOverride ? Math.max(0, round2(Number(monthlyOverrides[mi.key]))) : actualBasic;
+      const effectiveBasic = hasOverride
+        ? Math.max(0, round2(Number(monthlyOverrides[mi.key])))
+        : baselineBasic;
 
       return {
         month_key: mi.key,
         month_name: mi.name,
         month_short: mi.short,
         actual_basic_earned: actualBasic,
+        baseline_basic: baselineBasic,
         basic_earned: effectiveBasic,
         cutoffs_count: cutoffsInMonth.length,
         month_13th_share: round2(effectiveBasic / divisor),
-        is_modified: hasOverride && Math.abs(effectiveBasic - actualBasic) > 0.009,
+        is_forecasted: isForecasted,
+        is_modified: hasOverride && Math.abs(effectiveBasic - baselineBasic) > 0.009,
       };
     });
 

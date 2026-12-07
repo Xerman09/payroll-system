@@ -93,7 +93,7 @@ export function BasicCalculationDetailModal({
     line.monthly_breakdown.some(
       (m) =>
         monthlyBasic[m.month_key] !== undefined &&
-        Math.abs(monthlyBasic[m.month_key] - m.actual_basic_earned) > 0.009
+        Math.abs(monthlyBasic[m.month_key] - (m.baseline_basic ?? m.actual_basic_earned)) > 0.009
     ) ||
     adjustmentAmount !== (line.adjustment_amount || 0) ||
     advanceDeduction !== (line.advance_deduction || 0) ||
@@ -334,16 +334,30 @@ export function BasicCalculationDetailModal({
                         </tr>
                       ) : (
                         line.monthly_breakdown.map((m) => {
+                          const baseline = m.baseline_basic ?? m.actual_basic_earned;
                           const currentVal =
                             monthlyBasic[m.month_key] !== undefined ? monthlyBasic[m.month_key] : m.basic_earned;
-                          const isModified = Math.abs(currentVal - m.actual_basic_earned) > 0.009;
+                          const isModified = Math.abs(currentVal - baseline) > 0.009;
                           const monthShare = Math.round((currentVal / divisor) * 100) / 100;
 
                           return (
-                            <tr key={m.month_key} className="hover:bg-muted/20 transition-colors">
+                            <tr
+                              key={m.month_key}
+                              className={`hover:bg-muted/20 transition-colors ${
+                                m.is_forecasted ? "bg-violet-500/5" : ""
+                              }`}
+                            >
                               <td className="py-3 px-4">
-                                <div className="font-semibold text-foreground flex items-center gap-1.5">
+                                <div className="font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
                                   <span>{m.month_name}</span>
+                                  {m.is_forecasted && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[9px] px-1.5 py-0 border-violet-500/50 text-violet-700 dark:text-violet-300 font-mono bg-violet-500/10"
+                                    >
+                                      Fixed Forecast
+                                    </Badge>
+                                  )}
                                   {isModified && (
                                     <Badge
                                       variant="outline"
@@ -354,7 +368,9 @@ export function BasicCalculationDetailModal({
                                   )}
                                 </div>
                                 <div className="text-[10px] text-muted-foreground pt-0.5">
-                                  {m.cutoffs_count} posted cutoff{m.cutoffs_count === 1 ? "" : "s"}
+                                  {m.is_forecasted
+                                    ? `Forecasted from Monthly Rate (DB actual: ₱${m.actual_basic_earned.toLocaleString(undefined, { minimumFractionDigits: 2 })})`
+                                    : `${m.cutoffs_count} posted cutoff${m.cutoffs_count === 1 ? "" : "s"}`}
                                 </div>
                               </td>
                               <td className="py-3 px-4 text-right font-mono text-muted-foreground">
@@ -378,6 +394,8 @@ export function BasicCalculationDetailModal({
                                     className={`w-32 h-8 text-right text-xs font-mono font-bold px-2.5 py-1 rounded-lg ${
                                       isModified
                                         ? "border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                        : m.is_forecasted
+                                        ? "border-violet-500/50 bg-violet-500/10 text-violet-700 dark:text-violet-300"
                                         : "border-border/70 bg-background"
                                     }`}
                                   />
@@ -389,11 +407,15 @@ export function BasicCalculationDetailModal({
                                       onClick={() => {
                                         setMonthlyBasic((prev) => ({
                                           ...prev,
-                                          [m.month_key]: m.actual_basic_earned,
+                                          [m.month_key]: baseline,
                                         }));
                                       }}
                                       className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
-                                      title={`Reset to database actual (₱${m.actual_basic_earned.toFixed(2)})`}
+                                      title={
+                                        m.is_forecasted
+                                          ? `Reset to forecasted monthly rate (₱${baseline.toFixed(2)})`
+                                          : `Reset to database actual (₱${baseline.toFixed(2)})`
+                                      }
                                     >
                                       <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
                                     </Button>

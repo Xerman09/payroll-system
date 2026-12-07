@@ -144,15 +144,24 @@ export function BasicHeaderCard({
                     <Calendar className="w-3 h-3 text-indigo-500" />
                     Covered Months ({monthIntervals.length}):
                   </span>
-                  {monthIntervals.map((m) => (
-                    <Badge
-                      key={m.key}
-                      variant="outline"
-                      className="text-[10px] font-mono bg-muted/40 border-border/60 text-foreground px-1.5 py-0.5 rounded-md"
-                    >
-                      {m.short}
-                    </Badge>
-                  ))}
+                  {monthIntervals.map((m) => {
+                    const isForecasted = (header.forecasted_months || []).includes(m.key);
+                    return (
+                      <Badge
+                        key={m.key}
+                        variant="outline"
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
+                          isForecasted
+                            ? "bg-violet-500/15 border-violet-500/40 text-violet-700 dark:text-violet-300 font-semibold"
+                            : "bg-muted/40 border-border/60 text-foreground"
+                        }`}
+                        title={isForecasted ? `${m.name}: Forecasted using fixed monthly basic salary` : m.name}
+                      >
+                        {m.short}
+                        {isForecasted && " • Fixed"}
+                      </Badge>
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -20,9 +20,11 @@ export interface BasicMonthItem {
   month_name: string;          // e.g. "January 2026"
   month_short: string;         // e.g. "Jan"
   actual_basic_earned: number; // Raw historical basic salary earned from posted cutoffs
+  baseline_basic: number;      // Forecasted monthly_salary if forecasted, else actual_basic_earned
   basic_earned: number;        // Effective basic salary earned (editable)
   cutoffs_count: number;       // Number of posted cutoffs in that month
   month_13th_share: number;    // basic_earned / divisor
+  is_forecasted?: boolean;     // True if month is fixed/forecasted using monthly basic rate
   is_modified?: boolean;       // True if manually overridden
 }
 
@@ -44,6 +46,7 @@ export interface BasicThirteenthMonthHeader {
   divisor: number;    // Statutory DOLE PD 851 divisor = 12
   deduct_late_undertime: boolean;
   include_paid_leave: boolean;
+  forecasted_months?: string[]; // Month keys ("YYYY-MM") fixed to monthly basic salary, e.g. ["2026-12"]
   status: BasicThirteenthMonthStatus;
   department_filter: string | "ALL";
   notes?: string;

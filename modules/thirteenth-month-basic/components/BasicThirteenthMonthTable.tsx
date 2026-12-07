@@ -379,7 +379,12 @@ export function BasicThirteenthMonthTable({
                   </th>
                   {availableMonths.map((m) => (
                     <th key={m.month_key} className="py-3 px-2.5 text-right font-mono min-w-[95px]">
-                      {m.month_short}
+                      <span>{m.month_short}</span>
+                      {m.is_forecasted && (
+                        <span className="block text-[9px] font-sans font-semibold text-violet-600 dark:text-violet-400">
+                          Fixed
+                        </span>
+                      )}
                     </th>
                   ))}
                   <th className="py-3 px-3 text-right font-semibold min-w-[120px]">Total Basic</th>
@@ -407,6 +412,8 @@ export function BasicThirteenthMonthTable({
                         className={`py-2.5 px-2.5 text-right font-mono ${
                           m.is_modified
                             ? "text-amber-600 dark:text-amber-400 font-semibold"
+                            : m.is_forecasted
+                            ? "text-violet-700 dark:text-violet-300 font-semibold bg-violet-500/5"
                             : m.basic_earned > 0
                             ? "text-foreground"
                             : "text-muted-foreground/40"

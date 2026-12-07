@@ -1,7 +1,7 @@
 // modules/thirteenth-month-basic/components/BasicConfigModal.tsx
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -14,9 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { CalendarDays, Check, Scale, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Check, Scale, SlidersHorizontal, Sparkles } from "lucide-react";
 import type { BasicThirteenthMonthHeader } from "../types";
-import { safeFormatDate } from "../providers/thirteenthMonthBasicService";
+import { safeFormatDate, getMonthIntervals } from "../providers/thirteenthMonthBasicService";
 import { toast } from "sonner";
 
 interface BasicConfigModalProps {
@@ -41,6 +41,9 @@ export function BasicConfigModal({
   const [divisor, setDivisor] = useState(currentHeader.divisor || 12);
   const [deductLateUt, setDeductLateUt] = useState(currentHeader.deduct_late_undertime !== false);
   const [includeLeave, setIncludeLeave] = useState(Boolean(currentHeader.include_paid_leave));
+  const [forecastedMonths, setForecastedMonths] = useState<string[]>(
+    currentHeader.forecasted_months ?? [`${currentHeader.year}-12`]
+  );
   const [deptFilter, setDeptFilter] = useState(currentHeader.department_filter);
   const [notes, setNotes] = useState(currentHeader.notes || "");
 
@@ -53,10 +56,21 @@ export function BasicConfigModal({
       setDivisor(currentHeader.divisor || 12);
       setDeductLateUt(currentHeader.deduct_late_undertime !== false);
       setIncludeLeave(Boolean(currentHeader.include_paid_leave));
+      setForecastedMonths(currentHeader.forecasted_months ?? [`${currentHeader.year}-12`]);
       setDeptFilter(currentHeader.department_filter);
       setNotes(currentHeader.notes || "");
     }
   }, [open, currentHeader]);
+
+  const availableMonths = useMemo(() => {
+    return getMonthIntervals(startDate, endDate);
+  }, [startDate, endDate]);
+
+  const toggleForecastMonth = (monthKey: string) => {
+    setForecastedMonths((prev) =>
+      prev.includes(monthKey) ? prev.filter((k) => k !== monthKey) : [...prev, monthKey]
+    );
+  };
 
   const handleApplyPreset = (preset: "FULL_YEAR" | "JAN_NOV" | "DEC_NOV") => {
     if (preset === "FULL_YEAR") {
@@ -95,6 +109,9 @@ export function BasicConfigModal({
       divisor: Number(divisor),
       deduct_late_undertime: deductLateUt,
       include_paid_leave: includeLeave,
+      forecasted_months: forecastedMonths.filter((k) =>
+        availableMonths.some((m) => m.key === k)
+      ),
       department_filter: deptFilter,
       notes: notes.trim(),
       updated_at: new Date().toISOString(),
@@ -104,7 +121,7 @@ export function BasicConfigModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl rounded-2xl border-border/80 bg-background shadow-2xl p-6">
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border-border/80 bg-background shadow-2xl p-6">
         <DialogHeader className="space-y-1.5">
           <div className="flex items-center gap-2">
             <Badge
@@ -214,6 +231,63 @@ export function BasicConfigModal({
               <b className="text-foreground">
                 {safeFormatDate(startDate)} – {safeFormatDate(endDate)}
               </b>
+            </div>
+          </div>
+
+          {/* Fixed / Forecasted Months Selector */}
+          <div className="p-3.5 rounded-xl bg-violet-500/5 border border-violet-500/20 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-xs font-semibold flex items-center gap-1.5 text-violet-700 dark:text-violet-300">
+                <Sparkles className="w-3.5 h-3.5 text-violet-500" />
+                Fixed / Forecasted Months (Base Monthly Salary)
+              </Label>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const dec = availableMonths.find((m) => m.key.endsWith("-12"));
+                    if (dec) setForecastedMonths([dec.key]);
+                    else toast.info("December is not inside the selected date range.");
+                  }}
+                  className="h-6 px-2 text-[10px] rounded-lg cursor-pointer"
+                >
+                  Forecast Dec
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setForecastedMonths([])}
+                  className="h-6 px-2 text-[10px] rounded-lg text-muted-foreground cursor-pointer"
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Selected months ignore unposted cutoffs and automatically use each employee&apos;s fixed monthly basic salary rate (ideal for forecasting December).
+            </p>
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 pt-0.5">
+              {availableMonths.map((m) => {
+                const active = forecastedMonths.includes(m.key);
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => toggleForecastMonth(m.key)}
+                    className={`px-2 py-1.5 rounded-lg text-[11px] font-mono font-medium border transition-all cursor-pointer ${
+                      active
+                        ? "bg-violet-600 text-white border-violet-600 shadow-xs"
+                        : "bg-background text-muted-foreground border-border/70 hover:border-violet-400 hover:text-foreground"
+                    }`}
+                  >
+                    {m.short}
+                    {active ? " ★" : ""}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
