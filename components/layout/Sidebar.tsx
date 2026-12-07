@@ -223,6 +223,11 @@ function Sidebar() {
             href: `/thirteenth-month/${userId}`,
             icon: <HandCoins size={18} />,
           },
+          {
+            title: "13th Month (Basic Pay)",
+            href: `/thirteenth-month-basic/${userId}`,
+            icon: <PhilippinePeso size={18} />,
+          },
         ],
       },
       {
