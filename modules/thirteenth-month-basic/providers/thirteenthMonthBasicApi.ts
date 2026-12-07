@@ -66,130 +66,159 @@ export async function fetchPayrollRunEmployees(runIds?: (number | string)[]): Pr
 }
 
 const CONFIG_KEY = "thirteenth_month_basic_config";
+const MAX_SETTING_LEN = 220;
 
-export async function fetchBasic13thConfig(): Promise<Record<string, unknown> | null> {
-  try {
-    const rows = await apiFetch("/items/general_setting", {
-      "filter[setting_key][_eq]": CONFIG_KEY,
-      limit: "1",
+async function upsertGeneralSettingRow(key: string, value: string): Promise<void> {
+  const rows = await apiFetch("/items/general_setting", {
+    "filter[setting_key][_eq]": key,
+    limit: "1",
+  });
+
+  let res: Response;
+  if (Array.isArray(rows) && rows.length > 0 && rows[0].id) {
+    const existingId = rows[0].id;
+    const url = `${BASE_API}?path=${encodeURIComponent(`/items/general_setting/${existingId}`)}`;
+    res = await fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ setting_value: value }),
     });
-    if (Array.isArray(rows) && rows.length > 0) {
-      const val = rows[0].setting_value;
-      if (typeof val === "string") {
-        return JSON.parse(val);
-      } else if (val && typeof val === "object") {
-        return val as Record<string, unknown>;
-      }
-    }
-  } catch (err) {
-    console.warn("Failed to fetch basic 13th month config from server:", err);
+  } else {
+    const url = `${BASE_API}?path=${encodeURIComponent("/items/general_setting")}`;
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        setting_key: key,
+        setting_value: value,
+      }),
+    });
   }
-  return null;
+
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => null);
+    throw new Error(errJson?.errors?.[0]?.message || `HTTP ${res.status}`);
+  }
 }
 
-export async function saveBasic13thConfig(header: Record<string, unknown>): Promise<boolean> {
+/**
+ * Saves an arbitrary JSON payload into `general_setting` while respecting
+ * VARCHAR(255) limits on `setting_value` via automatic chunking.
+ */
+async function saveJsonSettingChunked(baseKey: string, data: unknown): Promise<boolean> {
   try {
-    const rows = await apiFetch("/items/general_setting", {
-      "filter[setting_key][_eq]": CONFIG_KEY,
-      limit: "1",
-    });
+    const serialized = JSON.stringify(data);
 
-    const payload = {
-      setting_key: CONFIG_KEY,
-      setting_value: JSON.stringify(header),
-    };
-
-    let res: Response;
-    if (Array.isArray(rows) && rows.length > 0 && rows[0].id) {
-      const existingId = rows[0].id;
-      const url = `${BASE_API}?path=${encodeURIComponent(`/items/general_setting/${existingId}`)}`;
-      res = await fetch(url, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ setting_value: JSON.stringify(header) }),
-      });
-    } else {
-      const url = `${BASE_API}?path=${encodeURIComponent("/items/general_setting")}`;
-      res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+    if (serialized.length <= MAX_SETTING_LEN) {
+      await upsertGeneralSettingRow(baseKey, serialized);
+      return true;
     }
 
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => null);
-      throw new Error(errJson?.errors?.[0]?.message || `HTTP ${res.status}`);
+    // Split into safe chunks <= MAX_SETTING_LEN
+    const chunks: string[] = [];
+    for (let i = 0; i < serialized.length; i += MAX_SETTING_LEN) {
+      chunks.push(serialized.slice(i, i + MAX_SETTING_LEN));
+    }
+
+    await upsertGeneralSettingRow(baseKey, JSON.stringify({ __chunks: chunks.length }));
+    for (let i = 0; i < chunks.length; i++) {
+      await upsertGeneralSettingRow(`${baseKey}_c${i}`, chunks[i]);
     }
     return true;
   } catch (err) {
-    console.error("Failed to save basic 13th month config to database:", err);
+    console.error(`Failed to save ${baseKey} to database:`, err);
     return false;
   }
 }
 
-export async function fetchBasic13thAdjustments(year: number): Promise<Record<string, unknown> | null> {
+async function fetchJsonSettingChunked(baseKey: string): Promise<Record<string, unknown> | null> {
   try {
-    const key = `thirteenth_month_basic_adjustments_${year}`;
     const rows = await apiFetch("/items/general_setting", {
-      "filter[setting_key][_eq]": key,
+      "filter[setting_key][_eq]": baseKey,
       limit: "1",
     });
-    if (Array.isArray(rows) && rows.length > 0) {
-      const val = rows[0].setting_value;
-      if (typeof val === "string") {
-        return JSON.parse(val);
-      } else if (val && typeof val === "object") {
-        return val as Record<string, unknown>;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+
+    const rawVal = rows[0].setting_value;
+    const parsed =
+      typeof rawVal === "string"
+        ? JSON.parse(rawVal)
+        : rawVal && typeof rawVal === "object"
+        ? rawVal
+        : null;
+
+    if (!parsed || typeof parsed !== "object") return null;
+
+    const chunkCount = Number((parsed as Record<string, unknown>).__chunks || 0);
+    if (chunkCount > 0) {
+      const chunkKeys = Array.from({ length: chunkCount }, (_, i) => `${baseKey}_c${i}`);
+      const chunkRows = await apiFetch("/items/general_setting", {
+        "filter[setting_key][_in]": chunkKeys.join(","),
+        limit: String(chunkCount + 5),
+      });
+      const chunkMap = new Map<string, string>();
+      if (Array.isArray(chunkRows)) {
+        for (const r of chunkRows) {
+          chunkMap.set(String(r.setting_key), String(r.setting_value ?? ""));
+        }
       }
+      const joined = chunkKeys.map((k) => chunkMap.get(k) || "").join("");
+      return joined ? (JSON.parse(joined) as Record<string, unknown>) : null;
     }
+
+    return parsed as Record<string, unknown>;
   } catch (err) {
-    console.warn("Failed to fetch basic 13th month adjustments from server:", err);
+    console.warn(`Failed to fetch ${baseKey} from server:`, err);
+    return null;
   }
-  return null;
+}
+
+export async function fetchBasic13thConfig(): Promise<Record<string, unknown> | null> {
+  const data = await fetchJsonSettingChunked(CONFIG_KEY);
+  if (!data) return null;
+
+  // Support both compact format and legacy full format
+  if ("s" in data && "e" in data) {
+    return {
+      title: data.t,
+      year: data.y,
+      start_date: data.s,
+      end_date: data.e,
+      divisor: data.d,
+      deduct_late_undertime: Boolean(data.lu),
+      include_paid_leave: Boolean(data.pl),
+      forecasted_months: Array.isArray(data.fm) ? data.fm : [],
+      department_filter: data.df || "ALL",
+      notes: data.n || "",
+    };
+  }
+  return data;
+}
+
+export async function saveBasic13thConfig(header: Record<string, unknown>): Promise<boolean> {
+  // Compact payload keeps standard configs well under VARCHAR(255), with chunking fallback if notes/months are long
+  const compact = {
+    t: String(header.title || "").slice(0, 80),
+    y: Number(header.year) || new Date().getFullYear(),
+    s: String(header.start_date || ""),
+    e: String(header.end_date || ""),
+    d: Number(header.divisor) || 12,
+    lu: header.deduct_late_undertime !== false ? 1 : 0,
+    pl: header.include_paid_leave ? 1 : 0,
+    fm: Array.isArray(header.forecasted_months) ? header.forecasted_months : [],
+    df: String(header.department_filter || "ALL"),
+    ...(header.notes ? { n: String(header.notes).slice(0, 120) } : {}),
+  };
+  return saveJsonSettingChunked(CONFIG_KEY, compact);
+}
+
+export async function fetchBasic13thAdjustments(year: number): Promise<Record<string, unknown> | null> {
+  return fetchJsonSettingChunked(`thirteenth_month_basic_adjustments_${year}`);
 }
 
 export async function saveBasic13thAdjustments(
   year: number,
   adjustments: Record<string, unknown>
 ): Promise<boolean> {
-  try {
-    const key = `thirteenth_month_basic_adjustments_${year}`;
-    const rows = await apiFetch("/items/general_setting", {
-      "filter[setting_key][_eq]": key,
-      limit: "1",
-    });
-
-    const payload = {
-      setting_key: key,
-      setting_value: JSON.stringify(adjustments),
-    };
-
-    let res: Response;
-    if (Array.isArray(rows) && rows.length > 0 && rows[0].id) {
-      const existingId = rows[0].id;
-      const url = `${BASE_API}?path=${encodeURIComponent(`/items/general_setting/${existingId}`)}`;
-      res = await fetch(url, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ setting_value: JSON.stringify(adjustments) }),
-      });
-    } else {
-      const url = `${BASE_API}?path=${encodeURIComponent("/items/general_setting")}`;
-      res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-    }
-
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => null);
-      throw new Error(errJson?.errors?.[0]?.message || `HTTP ${res.status}`);
-    }
-    return true;
-  } catch (err) {
-    console.error("Failed to save basic 13th month adjustments to database:", err);
-    return false;
-  }
+  return saveJsonSettingChunked(`thirteenth_month_basic_adjustments_${year}`, adjustments);
 }
