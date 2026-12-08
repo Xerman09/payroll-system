@@ -281,6 +281,10 @@ function Sidebar() {
               {
                 title: "Payroll Status",
                 href: `/unified/payroll-status/${userId}`,
+              },
+              {
+                title: "13th Month Pay",
+                href: `/unified/thirteenth-month/${userId}`,
               }
             ]
           }
