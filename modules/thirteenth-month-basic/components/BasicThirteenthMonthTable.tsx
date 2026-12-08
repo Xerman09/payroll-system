@@ -14,6 +14,7 @@ import {
   Download,
   Calendar,
   LayoutList,
+  UserX,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,9 @@ import type { BasicThirteenthMonthLine } from "../types";
 interface BasicThirteenthMonthTableProps {
   lines: BasicThirteenthMonthLine[];
   departments: { id: number | string; name: string }[];
+  showInactive: boolean;
+  inactiveCount: number;
+  onToggleShowInactive: () => void;
   onOpenDetail: (line: BasicThirteenthMonthLine) => void;
   onToggleHold: (userId: number, currentHold: boolean) => void;
   onExportCsv: () => void;
@@ -32,6 +36,9 @@ interface BasicThirteenthMonthTableProps {
 export function BasicThirteenthMonthTable({
   lines,
   departments,
+  showInactive,
+  inactiveCount,
+  onToggleShowInactive,
   onOpenDetail,
   onToggleHold,
   onExportCsv,
@@ -188,6 +195,29 @@ export function BasicThirteenthMonthTable({
           </select>
 
           <Button
+            type="button"
+            variant={showInactive ? "default" : "outline"}
+            size="sm"
+            onClick={onToggleShowInactive}
+            className={`h-9 rounded-xl text-xs gap-1.5 cursor-pointer ${
+              showInactive
+                ? "bg-amber-600 hover:bg-amber-700 text-white border-amber-600"
+                : "border-border/70"
+            }`}
+          >
+            <UserX className="w-3.5 h-3.5" />
+            {showInactive ? "Hide Inactive" : "Show Inactive"}
+            <Badge
+              variant="secondary"
+              className={`ml-0.5 text-[10px] font-mono px-1.5 py-0 ${
+                showInactive ? "bg-white/20 text-white" : ""
+              }`}
+            >
+              {inactiveCount}
+            </Badge>
+          </Button>
+
+          <Button
             variant="outline"
             size="sm"
             onClick={onExportCsv}
@@ -288,8 +318,16 @@ export function BasicThirteenthMonthTable({
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
                           <div>
-                            <div className="font-semibold text-foreground flex items-center gap-1.5">
+                            <div className="font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
                               <span>{line.employee_name}</span>
+                              {line.is_inactive && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[9px] px-1.5 py-0 border-amber-500/50 text-amber-700 dark:text-amber-400 bg-amber-500/10"
+                                >
+                                  Inactive
+                                </Badge>
+                              )}
                               {line.on_hold && (
                                 <Badge variant="destructive" className="text-[9px] px-1.5 py-0">
                                   On Hold
@@ -401,7 +439,17 @@ export function BasicThirteenthMonthTable({
                     }`}
                   >
                     <td className="py-2.5 px-4 sticky left-0 bg-background/95 backdrop-blur-xs z-10 font-semibold text-foreground">
-                      <div>{line.employee_name}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span>{line.employee_name}</span>
+                        {line.is_inactive && (
+                          <Badge
+                            variant="outline"
+                            className="text-[9px] px-1 py-0 border-amber-500/50 text-amber-700 dark:text-amber-400 bg-amber-500/10"
+                          >
+                            Inactive
+                          </Badge>
+                        )}
+                      </div>
                       <div className="text-[10px] font-normal text-muted-foreground">
                         {line.department_name}
                       </div>

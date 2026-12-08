@@ -87,6 +87,8 @@ export default function ThirteenthMonthBasicModule({
   });
 
   const [lines, setLines] = useState<BasicThirteenthMonthLine[]>([]);
+  const [showInactive, setShowInactive] = useState(false);
+  const [inactiveCount, setInactiveCount] = useState(0);
   const [summary, setSummary] = useState<BasicThirteenthMonthSummary>({
     total_employees: 0,
     active_employees: 0,
@@ -144,10 +146,11 @@ export default function ThirteenthMonthBasicModule({
           console.warn("Could not load basic 13th month adjustments from DB:", e);
         }
 
-        const result = computeBasicEmployeeLines(activeHeader, ws, activeAdjustments);
+        const result = computeBasicEmployeeLines(activeHeader, ws, activeAdjustments, showInactive);
         if (active) {
           setLines(result.lines);
           setSummary(result.summary);
+          setInactiveCount(result.inactiveCount);
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Failed to load basic 13th month workspace";
@@ -167,22 +170,30 @@ export default function ThirteenthMonthBasicModule({
     (
       targetHeader: BasicThirteenthMonthHeader,
       targetWs: BasicWorkspaceData | null,
-      targetAdj: Record<number, BasicManualAdjustment>
+      targetAdj: Record<number, BasicManualAdjustment>,
+      targetIncludeInactive: boolean
     ) => {
       if (!targetWs) return;
-      const result = computeBasicEmployeeLines(targetHeader, targetWs, targetAdj);
+      const result = computeBasicEmployeeLines(targetHeader, targetWs, targetAdj, targetIncludeInactive);
       setLines(result.lines);
       setSummary(result.summary);
+      setInactiveCount(result.inactiveCount);
     },
     []
   );
+
+  const handleToggleShowInactive = () => {
+    const next = !showInactive;
+    setShowInactive(next);
+    runComputation(header, workspace, manualAdjustments, next);
+  };
 
   const handleSaveHeader = async (updated: BasicThirteenthMonthHeader) => {
     setHeader(updated);
     if (typeof window !== "undefined") {
       localStorage.setItem("13th_month_basic_header_config", JSON.stringify(updated));
     }
-    runComputation(updated, workspace, manualAdjustments);
+    runComputation(updated, workspace, manualAdjustments, showInactive);
 
     const ok = await saveBasic13thConfig(updated as unknown as Record<string, unknown>);
     if (ok) {
@@ -197,7 +208,7 @@ export default function ThirteenthMonthBasicModule({
       setRecalculating(true);
       const freshWs = await loadBasic13thWorkspace();
       setWorkspace(freshWs);
-      runComputation(header, freshWs, manualAdjustments);
+      runComputation(header, freshWs, manualAdjustments, showInactive);
       toast.success("Recalculated from latest posted payroll runs.");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to recalculate";
@@ -213,7 +224,7 @@ export default function ThirteenthMonthBasicModule({
     if (typeof window !== "undefined") {
       localStorage.setItem(`13th_month_basic_adjustments_${yr}`, JSON.stringify(nextAdj));
     }
-    runComputation(header, workspace, nextAdj);
+    runComputation(header, workspace, nextAdj, showInactive);
     await saveBasic13thAdjustments(yr, nextAdj as unknown as Record<string, unknown>);
   };
 
@@ -352,6 +363,9 @@ export default function ThirteenthMonthBasicModule({
             <BasicThirteenthMonthTable
               lines={lines}
               departments={departmentOptions}
+              showInactive={showInactive}
+              inactiveCount={inactiveCount}
+              onToggleShowInactive={handleToggleShowInactive}
               onOpenDetail={(line) => {
                 setDetailModalLine(line);
                 setDetailModalOpen(true);

@@ -101,8 +101,9 @@ function round2(v: number): number {
 export function computeBasicEmployeeLines(
   header: BasicThirteenthMonthHeader,
   workspace: BasicWorkspaceData,
-  manualAdjustments: Record<number, BasicManualAdjustment> = {}
-): { lines: BasicThirteenthMonthLine[]; summary: BasicThirteenthMonthSummary } {
+  manualAdjustments: Record<number, BasicManualAdjustment> = {},
+  includeInactive = false
+): { lines: BasicThirteenthMonthLine[]; summary: BasicThirteenthMonthSummary; inactiveCount: number } {
   const { users, departments, wages, postedRuns, runEmployees } = workspace;
 
   const divisor = Math.max(1, Number(header.divisor) || 12);
@@ -221,25 +222,32 @@ export function computeBasicEmployeeLines(
     employeeCutoffsMap.set(userId, existing);
   });
 
-  // Filter active users
-  const activeUsers = users.filter((u) => {
+  // Helper to detect inactive / soft-deleted user flag (handles MySQL Buffer { data: [1] } or 1/true/"1")
+  const isUserInactive = (u: Record<string, unknown>): boolean => {
     const udel = u.is_deleted as unknown;
     const delVal =
       typeof udel === "object" && udel !== null && "data" in udel
         ? (udel as { data?: unknown[] }).data?.[0]
         : udel;
-    if (delVal === 1 || delVal === true || delVal === "1" || Number(delVal) === 1) return false;
+    return delVal === 1 || delVal === true || delVal === "1" || Number(delVal) === 1;
+  };
 
+  // Filter by department scope first
+  const scopedUsers = users.filter((u) => {
     if (header.department_filter !== "ALL" && String(u.user_department) !== String(header.department_filter)) {
       return false;
     }
     return true;
   });
 
+  const inactiveCount = scopedUsers.filter(isUserInactive).length;
+  const targetUsers = includeInactive ? scopedUsers : scopedUsers.filter((u) => !isUserInactive(u));
+
   const monthIntervals = getMonthIntervals(startYmd, endYmd);
   const forecastedSet = new Set(header.forecasted_months || []);
 
-  const lines: BasicThirteenthMonthLine[] = activeUsers.map((u) => {
+  const lines: BasicThirteenthMonthLine[] = targetUsers.map((u) => {
+    const isInactive = isUserInactive(u);
     const userId = Number(u.user_id || u.id);
     const fname = String(u.user_fname || "");
     const lname = String(u.user_lname || "");
@@ -283,8 +291,8 @@ export function computeBasicEmployeeLines(
       );
 
       // Fixed/forecasted month uses employee's full monthly basic salary rate
-      // (unless employee was hired after that month ended)
-      const isForecasted = forecastedSet.has(mi.key);
+      // (skipped for inactive/resigned employees or employees hired after that month ended)
+      const isForecasted = !isInactive && forecastedSet.has(mi.key);
       const [miYear, miMonth] = mi.key.split("-").map(Number);
       const monthLastDay = format(new Date(miYear, miMonth, 0), "yyyy-MM-dd");
       const hiredAfterMonth = Boolean(hireDateStr && hireDateStr > monthLastDay);
@@ -352,6 +360,7 @@ export function computeBasicEmployeeLines(
       tax_withheld: taxWithheld,
       net_13th_month: net13thMonth,
       payment_method: wage.payment_method === "CASH" ? "CASH" : "BANK",
+      is_inactive: isInactive,
       on_hold: Boolean(userManual.on_hold),
       remarks: userManual.remarks || "",
       cutoffs_count: cutoffBreakdown.length,
@@ -379,5 +388,5 @@ export function computeBasicEmployeeLines(
     average_payout: activeLines.length > 0 ? round2(totalNet / activeLines.length) : 0,
   };
 
-  return { lines, summary };
+  return { lines, summary, inactiveCount };
 }

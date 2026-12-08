@@ -74,6 +74,7 @@ export interface BasicThirteenthMonthLine {
   tax_withheld: number;
   net_13th_month: number;
   payment_method: "BANK" | "CASH";
+  is_inactive: boolean;
   on_hold: boolean;
   remarks?: string;
   cutoffs_count: number;
