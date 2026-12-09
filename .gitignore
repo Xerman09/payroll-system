@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# graphify generated output & local agent settings
+/graphify-out/
+/.gemini/
