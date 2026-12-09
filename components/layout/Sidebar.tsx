@@ -285,6 +285,10 @@ function Sidebar() {
               {
                 title: "13th Month Pay",
                 href: `/unified/thirteenth-month/${userId}`,
+              },
+              {
+                title: "Employee Cutoff Summary",
+                href: `/unified/employee-cutoff/${userId}`,
               }
             ]
           }
