@@ -27,6 +27,7 @@ import type {
   CutoffType,
   AllowancePayCycle,
   PaidLeaveRequest,
+  OvertimeRateSettings,
 } from "../types";
 
 import { computeEmployeeLine } from "../utils/compute";
@@ -71,6 +72,9 @@ export const RES = {
   
   // ✅ Leave Requests
   leaveRequests: "leave_request",
+
+  // ✅ General Settings (Overtime and policy rates)
+  generalSettings: "general_setting",
 } as const;
 
 // ------------------------------
@@ -1172,6 +1176,60 @@ export async function loadWorkspace(args: {
     isActiveByDeletedFlags({ user: u, wage: wages.get(u.id) ?? null }),
   );
 
+  // Fetch dynamic overtime and night differential multipliers from general_setting
+  let overtimeRates: OvertimeRateSettings = {
+    normalOt: 1.0,
+    restDayOt: 1.69,
+    specialHolidayOt: 1.69,
+    specialRestDayOt: 1.95,
+    regularHolidayOt: 2.60,
+    regularRestDayOt: 3.38,
+    nightDiffRate: 0.10,
+    nightDiffStartTime: "22:00",
+    nightDiffEndTime: "06:00",
+    minimumOtMinutes: 0,
+    incrementalOtMinutes: 1,
+    maxWorkingHours: 0,
+  };
+
+  try {
+    const rawSettings = await safeList<Record<string, unknown>>(RES.generalSettings, {
+      limit: 200,
+    });
+    if (rawSettings && rawSettings.length > 0) {
+      const sMap = new Map<string, number>();
+      const strMap = new Map<string, string>();
+      for (const s of rawSettings) {
+        const k = String(s.setting_key ?? "").trim();
+        const rawV = String(s.setting_value ?? "").trim();
+        if (k) {
+          strMap.set(k, rawV);
+          const v = parseFloat(rawV);
+          if (!isNaN(v)) {
+            sMap.set(k, v);
+          }
+        }
+      }
+
+      overtimeRates = {
+        normalOt: sMap.get("payroll_overtime_rate") ?? 1.0,
+        restDayOt: sMap.get("payroll_ot_rate_rest_day") ?? 1.69,
+        specialHolidayOt: sMap.get("payroll_ot_rate_special_holiday") ?? 1.69,
+        specialRestDayOt: sMap.get("payroll_ot_rate_special_rest_day") ?? 1.95,
+        regularHolidayOt: sMap.get("payroll_ot_rate_regular_holiday") ?? 2.60,
+        regularRestDayOt: sMap.get("payroll_ot_rate_regular_rest_day") ?? 3.38,
+        nightDiffRate: sMap.get("payroll_night_diff_rate") ?? 0.10,
+        nightDiffStartTime: strMap.get("payroll_night_diff_start_time") || "22:00",
+        nightDiffEndTime: strMap.get("payroll_night_diff_end_time") || "06:00",
+        minimumOtMinutes: sMap.get("payroll_ot_minimum_minutes") ?? 0,
+        incrementalOtMinutes: sMap.get("payroll_ot_incremental_minutes") ?? 1,
+        maxWorkingHours: sMap.get("payroll_max_working_hours") ?? 0,
+      };
+    }
+  } catch (err) {
+    console.warn("Could not load dynamic overtime rates from general_setting, using defaults:", err);
+  }
+
   return {
     cutoff,
     department,
@@ -1194,6 +1252,7 @@ export async function loadWorkspace(args: {
     paidLeaves,
 
     wageProrationLogs,
+    overtimeRates,
     companyName,
   } as PayrollWorkspace;
 }
@@ -1255,6 +1314,8 @@ export function computeRegister(args: {
 
       retroPays: retro,
       coopSavingsMemberships: coop,
+
+      overtimeRates: ws.overtimeRates,
     }) as PayrollComputedLine;
 
     lines.push(line);
@@ -2355,12 +2416,18 @@ export async function postRun(args: {
   const pid = n(args.payrollRunId);
   if (!pid) return;
 
-  // ✅ Fetch payroll run to get payroll_ref_no
+  // ✅ Fetch payroll run to get payroll_ref_no and verify status
   let payrollRefNo: string | null = null;
   try {
-    const cur = await api.getItem<PayrollRunHeader>(RES.payrollRun, pid, { fields: "payroll_run_id,payroll_ref_no" });
+    const cur = await api.getItem<PayrollRunHeader>(RES.payrollRun, pid, { fields: "payroll_run_id,payroll_ref_no,status" });
+    if (String(cur?.status).toUpperCase() === "POSTED") {
+      throw new Error("This payroll run has already been posted.");
+    }
     payrollRefNo = cur?.payroll_ref_no ? String(cur.payroll_ref_no) : null;
-  } catch {
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message.includes("already been posted")) {
+      throw err;
+    }
     // if read fails, fall through and try patch (existing behavior)
   }
 

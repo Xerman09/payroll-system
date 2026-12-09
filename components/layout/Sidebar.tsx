@@ -33,6 +33,7 @@ import {
   Landmark,
   Layers,
   GraduationCap,
+  Clock,
 } from "lucide-react";
 import { getLoggedUser } from "@/lib/auth";
 
@@ -161,6 +162,11 @@ function Sidebar() {
             icon: <Calendars size={18} />,
           },
           {
+            title: "Overtime & Rate Settings",
+            href: `/overtime-settings/${userId}`,
+            icon: <Clock size={18} />,
+          },
+          {
             title: "Logistics Compensation",
             href: "#",
             icon: <Anchor size={18} />,
@@ -217,6 +223,11 @@ function Sidebar() {
             href: `/thirteenth-month/${userId}`,
             icon: <HandCoins size={18} />,
           },
+          {
+            title: "13th Month (Basic Pay)",
+            href: `/thirteenth-month-basic/${userId}`,
+            icon: <PhilippinePeso size={18} />,
+          },
         ],
       },
       {
@@ -270,6 +281,10 @@ function Sidebar() {
               {
                 title: "Payroll Status",
                 href: `/unified/payroll-status/${userId}`,
+              },
+              {
+                title: "13th Month Pay",
+                href: `/unified/thirteenth-month/${userId}`,
               }
             ]
           }

@@ -14,6 +14,7 @@ import {
   Download,
   Calendar,
   LayoutList,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ interface ThirteenthMonthTableProps {
   onOpenDetail: (line: ThirteenthMonthEmployeeLine) => void;
   onToggleHold: (userId: number, currentHold: boolean) => void;
   onExportCsv: () => void;
+  onExportExcel?: (filteredLines: ThirteenthMonthEmployeeLine[]) => void;
 }
 
 export function ThirteenthMonthTable({
@@ -35,6 +37,7 @@ export function ThirteenthMonthTable({
   onOpenDetail,
   onToggleHold,
   onExportCsv,
+  onExportExcel,
 }: ThirteenthMonthTableProps) {
   const [search, setSearch] = useState("");
   const [selectedDept, setSelectedDept] = useState("ALL");
@@ -198,6 +201,19 @@ export function ThirteenthMonthTable({
               Cash
             </button>
           </div>
+
+          {/* Export Excel */}
+          {onExportExcel && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onExportExcel(sortedLines)}
+              className="rounded-xl text-xs gap-1.5 border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Export Excel
+            </Button>
+          )}
 
           {/* Export CSV */}
           <Button
