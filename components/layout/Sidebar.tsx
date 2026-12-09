@@ -108,13 +108,13 @@ function Sidebar() {
   const menuItems = useMemo(() => {
     const fullMenu = [
       {
-        panel: "Dashboard",
+        panel: "Overview",
         items: [
           { title: "Dashboard", href: `/dashboard/${userId}`, icon: <Home size={18} /> },
         ],
       },
       {
-        panel: "Human Resource Management",
+        panel: "Organization",
         items: [
           {
             title: "Employee Management",
@@ -129,7 +129,7 @@ function Sidebar() {
         ],
       },
       {
-        panel: "File Management",
+        panel: "Compensation & Benefits",
         items: [
           {
             title: "Compensation Management",
@@ -142,29 +142,14 @@ function Sidebar() {
             icon: <GraduationCap size={18} />,
           },
           {
-            title: "COOP",
-            href: `/coop/${userId}`,
-            icon: <PiggyBank size={18} />,
-          },
-          {
-            title: "Holiday Calendar",
-            href: `/calendar-management/${userId}`,
-            icon: <Calendar size={18} />,
-          },
-          {
             title: "Benefits Management",
             href: `/benefit-settings/${userId}`,
             icon: <HandCoins size={18} />,
           },
           {
-            title: "Cutoff Settings",
-            href: `/cutoff-settings/${userId}`,
-            icon: <Calendars size={18} />,
-          },
-          {
-            title: "Overtime & Rate Settings",
-            href: `/overtime-settings/${userId}`,
-            icon: <Clock size={18} />,
+            title: "COOP",
+            href: `/coop/${userId}`,
+            icon: <PiggyBank size={18} />,
           },
           {
             title: "Logistics Compensation",
@@ -184,7 +169,7 @@ function Sidebar() {
         ],
       },
       {
-        panel: "Processing",
+        panel: "Payroll Processing",
         items: [
           {
             title: "Attendance Approval",
@@ -220,18 +205,23 @@ function Sidebar() {
           },
           {
             title: "13th Month Pay",
-            href: `/thirteenth-month/${userId}`,
+            href: "#",
             icon: <HandCoins size={18} />,
-          },
-          {
-            title: "13th Month (Basic Pay)",
-            href: `/thirteenth-month-basic/${userId}`,
-            icon: <PhilippinePeso size={18} />,
+            subItems: [
+              {
+                title: "Days-Worked Basis",
+                href: `/thirteenth-month/${userId}`,
+              },
+              {
+                title: "Basic Salary Basis (DOLE)",
+                href: `/thirteenth-month-basic/${userId}`,
+              },
+            ],
           },
         ],
       },
       {
-        panel: "Records",
+        panel: "Reports & Records",
         items: [
           {
             title: "Payroll Records",
@@ -270,28 +260,48 @@ function Sidebar() {
             ]
           },
           {
-            title: "Unified Report",
+            title: "Unified Reports",
             href: "#",
             icon: <Layers size={18} />,
             subItems: [
               {
-                title: "Benefit Logs",
-                href: `/unified/benefits-logs/${userId}`,
-              },
-              {
                 title: "Payroll Status",
                 href: `/unified/payroll-status/${userId}`,
+              },
+              {
+                title: "Employee Cutoff Summary",
+                href: `/unified/employee-cutoff/${userId}`,
               },
               {
                 title: "13th Month Pay",
                 href: `/unified/thirteenth-month/${userId}`,
               },
               {
-                title: "Employee Cutoff Summary",
-                href: `/unified/employee-cutoff/${userId}`,
-              }
+                title: "Benefit Logs",
+                href: `/unified/benefits-logs/${userId}`,
+              },
             ]
           }
+        ],
+      },
+      {
+        panel: "Configuration",
+        items: [
+          {
+            title: "Cutoff Settings",
+            href: `/cutoff-settings/${userId}`,
+            icon: <Calendars size={18} />,
+          },
+          {
+            title: "Overtime & Rate Settings",
+            href: `/overtime-settings/${userId}`,
+            icon: <Clock size={18} />,
+          },
+          {
+            title: "Holiday Calendar",
+            href: `/calendar-management/${userId}`,
+            icon: <Calendar size={18} />,
+          },
         ],
       },
     ];
