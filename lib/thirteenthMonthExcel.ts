@@ -1,5 +1,5 @@
 // lib/thirteenthMonthExcel.ts
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import { format } from "date-fns";
 
 export interface ExcelCutoffCell {
@@ -27,7 +27,20 @@ export interface Export13thExcelOptions {
   isCurrencyCutoff?: boolean;
 }
 
-export function formatCutoffHeaderLabel(startStr?: string | null, endStr?: string | null, fallback = "Cutoff"): string {
+const CURRENCY_FMT = '"₱"#,##0.00';
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: "thin", color: { argb: "FFE2E8F0" } },
+  left: { style: "thin", color: { argb: "FFE2E8F0" } },
+  bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
+  right: { style: "thin", color: { argb: "FFE2E8F0" } },
+};
+
+export function formatCutoffHeaderLabel(
+  startStr?: string | null,
+  endStr?: string | null,
+  fallback = "Cutoff"
+): string {
   try {
     if (startStr && endStr) {
       const sParts = startStr.slice(0, 10).split("-").map(Number);
@@ -36,7 +49,7 @@ export function formatCutoffHeaderLabel(startStr?: string | null, endStr?: strin
         const sDate = new Date(sParts[0], sParts[1] - 1, sParts[2]);
         const eDate = new Date(eParts[0], eParts[1] - 1, eParts[2]);
         if (!isNaN(sDate.getTime()) && !isNaN(eDate.getTime())) {
-          return `${format(sDate, "MMM dd")} - ${format(eDate, "MMM dd, yyyy")}`;
+          return `${format(sDate, "MMM dd")} – ${format(eDate, "MMM dd, yyyy")}`;
         }
       }
     }
@@ -47,10 +60,10 @@ export function formatCutoffHeaderLabel(startStr?: string | null, endStr?: strin
 }
 
 /**
- * Generates and downloads an Excel (.xlsx) file in the horizontal cutoff matrix format:
- *   Name | Cutoff 1 | Cutoff 2 | ... | [Forecasted Months] | [Total Basis] | Total
+ * Generates and downloads a richly styled Excel (.xlsx) workbook in the horizontal cutoff matrix format:
+ *   [Company?,] Name | Cutoff 1 | Cutoff 2 | ... | [Forecasted Months] | [Total Basis] | Total
  */
-export function export13thMonthExcel(options: Export13thExcelOptions): void {
+export async function export13thMonthExcel(options: Export13thExcelOptions): Promise<void> {
   const {
     rows,
     filename,
@@ -61,47 +74,100 @@ export function export13thMonthExcel(options: Export13thExcelOptions): void {
     isCurrencyCutoff = true,
   } = options;
 
-  // 1. Collect all unique cutoffs across all rows and sort chronologically by key
+  // 1. Collect & chronologically sort all unique cutoffs and forecasted months
   const cutoffColMap = new Map<string, string>();
   const forecastColMap = new Map<string, string>();
 
   for (const r of rows) {
     for (const c of r.cutoffs) {
-      if (!cutoffColMap.has(c.key)) {
-        cutoffColMap.set(c.key, c.label);
-      }
+      if (!cutoffColMap.has(c.key)) cutoffColMap.set(c.key, c.label);
     }
     for (const fm of r.forecastedMonths || []) {
-      if (!forecastColMap.has(fm.key)) {
-        forecastColMap.set(fm.key, fm.label);
-      }
+      if (!forecastColMap.has(fm.key)) forecastColMap.set(fm.key, fm.label);
     }
   }
 
-  const sortedCutoffs = Array.from(cutoffColMap.entries()).sort((a, b) =>
-    a[0].localeCompare(b[0])
-  );
-  const sortedForecasts = Array.from(forecastColMap.entries()).sort((a, b) =>
-    a[0].localeCompare(b[0])
-  );
+  const sortedCutoffs = Array.from(cutoffColMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const sortedForecasts = Array.from(forecastColMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
 
-  // 2. Build header row: [Company?, Name, ...Cutoffs, ...Forecasted, BasisTotal?, Total]
   const headers: string[] = [];
   if (includeCompanyColumn) headers.push("Company");
   headers.push("Name");
   for (const [, label] of sortedCutoffs) headers.push(label);
+  const forecastStartCol1Based = headers.length + 1;
   for (const [, label] of sortedForecasts) headers.push(label);
+  const forecastEndCol1Based = headers.length;
   if (basisColumnLabel) headers.push(basisColumnLabel);
   headers.push(totalColumnLabel);
 
-  // 3. Build data rows & column accumulators for the bottom TOTAL row
-  const numericStartCol = includeCompanyColumn ? 2 : 1;
-  const numColsCount = headers.length - numericStartCol;
+  const numericStartCol0Based = includeCompanyColumn ? 2 : 1;
+  const numColsCount = headers.length - numericStartCol0Based;
   const colTotals = new Array<number>(numColsCount).fill(0);
 
-  const matrix: (string | number)[][] = [headers];
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Payroll System";
+  wb.created = new Date();
 
-  for (const r of rows) {
+  const ws = wb.addWorksheet(sheetName.slice(0, 31), {
+    views: [
+      {
+        state: "frozen",
+        xSplit: numericStartCol0Based,
+        ySplit: 4,
+        showGridLines: true,
+      },
+    ],
+  });
+
+  // Title Banner (Row 1) & Subtitle (Row 2)
+  ws.mergeCells(1, 1, 1, headers.length);
+  const titleCell = ws.getCell(1, 1);
+  titleCell.value = `${sheetName.toUpperCase()} — CUTOFF BREAKDOWN`;
+  titleCell.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FFFFFFFF" } };
+  titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
+  titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(1).height = 32;
+
+  ws.mergeCells(2, 1, 2, headers.length);
+  const subCell = ws.getCell(2, 1);
+  subCell.value = `Generated on ${format(new Date(), "MMM dd, yyyy • hh:mm a")}  |  Employees: ${rows.length}  |  Cutoffs: ${sortedCutoffs.length}`;
+  subCell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF475569" } };
+  subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+  subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(2).height = 22;
+
+  // Breathing row (Row 3)
+  ws.addRow([]).height = 10;
+
+  // Header Row (Row 4 — frozen)
+  const hdrRow = ws.addRow(headers);
+  hdrRow.height = 30;
+  hdrRow.eachCell((cell, colNumber) => {
+    const isForecastCol =
+      sortedForecasts.length > 0 &&
+      colNumber >= forecastStartCol1Based &&
+      colNumber <= forecastEndCol1Based;
+    const isTotalCol = colNumber === headers.length;
+
+    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: {
+        argb: isTotalCol ? "FF065F46" : isForecastCol ? "FF5B21B6" : "FF334155",
+      },
+    };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: colNumber <= numericStartCol0Based ? "left" : "right",
+      wrapText: true,
+      indent: colNumber === 1 ? 1 : 0,
+    };
+    cell.border = THIN_BORDER;
+  });
+
+  // Data Rows
+  rows.forEach((r, rowIdx) => {
     const cutoffValMap = new Map<string, number>();
     for (const c of r.cutoffs) {
       cutoffValMap.set(c.key, (cutoffValMap.get(c.key) || 0) + (Number(c.value) || 0));
@@ -111,76 +177,120 @@ export function export13thMonthExcel(options: Export13thExcelOptions): void {
       forecastValMap.set(fm.key, (forecastValMap.get(fm.key) || 0) + (Number(fm.value) || 0));
     }
 
-    const rowArr: (string | number)[] = [];
-    if (includeCompanyColumn) rowArr.push(r.company || "");
-    rowArr.push(r.name);
+    const rowValues: (string | number)[] = [];
+    if (includeCompanyColumn) rowValues.push(r.company || "");
+    rowValues.push(r.name);
 
-    let colIdx = 0;
+    let tIdx = 0;
     for (const [key] of sortedCutoffs) {
       const v = Math.round((cutoffValMap.get(key) || 0) * 100) / 100;
-      rowArr.push(v);
-      colTotals[colIdx++] += v;
+      rowValues.push(v);
+      colTotals[tIdx++] += v;
     }
     for (const [key] of sortedForecasts) {
       const v = Math.round((forecastValMap.get(key) || 0) * 100) / 100;
-      rowArr.push(v);
-      colTotals[colIdx++] += v;
+      rowValues.push(v);
+      colTotals[tIdx++] += v;
     }
     if (basisColumnLabel) {
       const v = Math.round((Number(r.totalBasis) || 0) * 100) / 100;
-      rowArr.push(v);
-      colTotals[colIdx++] += v;
+      rowValues.push(v);
+      colTotals[tIdx++] += v;
     }
     const totalVal = Math.round((Number(r.total13th) || 0) * 100) / 100;
-    rowArr.push(totalVal);
-    colTotals[colIdx++] += totalVal;
+    rowValues.push(totalVal);
+    colTotals[tIdx++] += totalVal;
 
-    matrix.push(rowArr);
-  }
+    const excelRow = ws.addRow(rowValues);
+    excelRow.height = 22;
+    const isAlt = rowIdx % 2 === 1;
 
-  // 4. Append Grand Total row
-  const totalRow: (string | number)[] = [];
-  if (includeCompanyColumn) {
-    totalRow.push("TOTAL");
-    totalRow.push(`${rows.length} Employees`);
-  } else {
-    totalRow.push("TOTAL");
-  }
-  for (const t of colTotals) {
-    totalRow.push(Math.round(t * 100) / 100);
-  }
-  matrix.push(totalRow);
+    excelRow.eachCell((cell, colNumber) => {
+      const isForecastCol =
+        sortedForecasts.length > 0 &&
+        colNumber >= forecastStartCol1Based &&
+        colNumber <= forecastEndCol1Based;
+      const isTotalCol = colNumber === headers.length;
+      const isBasisCol = Boolean(basisColumnLabel) && colNumber === headers.length - 1;
 
-  // 5. Create Worksheet with clean number formatting & column widths
-  const ws = XLSX.utils.aoa_to_sheet(matrix);
+      cell.font = {
+        name: "Calibri",
+        size: 10,
+        bold: colNumber <= numericStartCol0Based || isTotalCol || isBasisCol,
+        color: {
+          argb: isTotalCol
+            ? "FF047857"
+            : isForecastCol
+            ? "FF5B21B6"
+            : "FF0F172A",
+        },
+      };
 
-  // Apply number formatting to numeric cells
-  const totalRowIdx = matrix.length - 1;
-  for (let r = 1; r <= totalRowIdx; r++) {
-    for (let c = numericStartCol; c < headers.length; c++) {
-      const addr = XLSX.utils.encode_cell({ r, c });
-      const cell = ws[addr];
-      if (cell && typeof cell.v === "number") {
-        const isLastCol = c === headers.length - 1;
-        cell.z = isCurrencyCutoff || isLastCol ? "#,##0.00" : "0.00";
+      if (isTotalCol) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFECFDF5" } };
+      } else if (isForecastCol) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF5F3FF" } };
+      } else if (isAlt) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
       }
-    }
-  }
 
-  // Auto-calculate column widths
-  ws["!cols"] = headers.map((h, idx) => {
-    let maxLen = h.length;
-    for (let r = 1; r < matrix.length; r++) {
-      const val = matrix[r][idx];
-      const str = typeof val === "number" ? val.toLocaleString("en-US", { minimumFractionDigits: 2 }) : String(val ?? "");
-      if (str.length > maxLen) maxLen = str.length;
-    }
-    return { wch: Math.min(Math.max(maxLen + 3, 12), 40) };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: colNumber <= numericStartCol0Based ? "left" : "right",
+        indent: colNumber === 1 ? 1 : 0,
+      };
+
+      if (colNumber > numericStartCol0Based) {
+        cell.numFmt = isCurrencyCutoff || isTotalCol ? CURRENCY_FMT : "0.00";
+      }
+      cell.border = THIN_BORDER;
+    });
   });
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  // Grand Total Row
+  const totalValues: (string | number)[] = [];
+  if (includeCompanyColumn) {
+    totalValues.push("GRAND TOTAL");
+    totalValues.push(`${rows.length} Employees`);
+  } else {
+    totalValues.push(`GRAND TOTAL (${rows.length} Employees)`);
+  }
+  for (const t of colTotals) {
+    totalValues.push(Math.round(t * 100) / 100);
+  }
 
-  const safeFilename = filename.endsWith(".xlsx") ? filename : `${filename}.xlsx`;
-  XLSX.writeFile(wb, safeFilename);
+  const grandRow = ws.addRow(totalValues);
+  grandRow.height = 28;
+  grandRow.eachCell((cell, colNumber) => {
+    cell.font = { name: "Calibri", size: 10.5, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: colNumber <= numericStartCol0Based ? "left" : "right",
+      indent: colNumber === 1 ? 1 : 0,
+    };
+    if (colNumber > numericStartCol0Based) {
+      cell.numFmt = isCurrencyCutoff || colNumber === headers.length ? CURRENCY_FMT : "0.00";
+    }
+  });
+
+  // Generous column widths
+  headers.forEach((h, idx) => {
+    const col = ws.getColumn(idx + 1);
+    if (includeCompanyColumn && idx === 0) col.width = 28;
+    else if ((!includeCompanyColumn && idx === 0) || (includeCompanyColumn && idx === 1)) col.width = 32;
+    else if (idx === headers.length - 1) col.width = 24;
+    else col.width = Math.max(h.length + 4, 20);
+  });
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename.endsWith(".xlsx") ? filename : `${filename}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
