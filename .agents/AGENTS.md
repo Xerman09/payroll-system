@@ -3,4 +3,4 @@
 - **No Browser Dialogs**: Never use native browser dialogs like `window.confirm`, `window.alert`, or `window.prompt`. Always use UI components like shadcn/ui `AlertDialog`, `Dialog`, or `Toast` for confirmations and messages.
 
 # Git & Workflow Rules
-- **Auto Commit & Push**: Whenever code changes or tasks are completed and verified, automatically stage, commit, and push the changes to the active branch using a clear, concise Conventional Commit message (e.g., `feat: ...`, `fix: ...`, `refactor: ...`). State the commit message and push confirmation in the response.
+- **Auto Commit, Push & Merge to Main**: Whenever code changes or tasks are completed and verified, automatically stage, commit, and push the changes to `dev` using a clear, concise Conventional Commit message (e.g., `feat: ...`, `fix: ...`, `refactor: ...`), then automatically merge `dev` into `main` and push `origin/main` (switching back to `dev` afterward) so no manual PR/merge is needed. State the commit message and push confirmation for both `dev` and `main` in the response.
