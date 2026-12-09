@@ -13,6 +13,7 @@ import {
   Sparkles,
   UserX,
   Calendar,
+  Loader2,
 } from "lucide-react";
 
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -430,6 +431,17 @@ export default function UnifiedThirteenthMonthModule() {
           </div>
         </div>
 
+        {/* Live Fetching Banner */}
+        {(loading || refreshing) && (
+          <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-indigo-700 dark:text-indigo-300 flex items-center gap-2.5">
+            <Loader2 className="w-4 h-4 animate-spin shrink-0 text-indigo-600 dark:text-indigo-400" />
+            <span className="font-medium">
+              Fetching 13th month payroll data across connected companies
+              {consolidateTransfers ? " & consolidating cross-company transfers" : ""}...
+            </span>
+          </div>
+        )}
+
         {/* Offline Warning Banner */}
         {!loading && offlineCompanies.length > 0 && (
           <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2.5">
@@ -443,6 +455,17 @@ export default function UnifiedThirteenthMonthModule() {
 
         {loading ? (
           <div className="space-y-6">
+            <Card className="p-10 rounded-2xl border-border/70 bg-card/80 flex flex-col items-center justify-center gap-3 text-center">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <div className="space-y-1">
+                <div className="text-sm font-semibold text-foreground">
+                  Loading Unified 13th Month Pay...
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  Aggregating posted payroll runs across all enterprise entities. Please wait a moment.
+                </div>
+              </div>
+            </Card>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <Skeleton className="h-28 rounded-2xl" />
               <Skeleton className="h-28 rounded-2xl" />
