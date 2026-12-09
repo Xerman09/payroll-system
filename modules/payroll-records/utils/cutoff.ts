@@ -15,7 +15,7 @@ export function parseCutoffValue(v: string): { start: string; end: string } | nu
 export function uniqCutoffs(rows: CutoffHistoryRow[]): CutoffHistoryRow[] {
   const m = new Map<string, CutoffHistoryRow>();
   for (const r of rows) {
-    const key = `${r.start_date}|${r.end_date}|${(r.cutoff_type || "").toUpperCase()}`;
+    const key = `${r.start_date}|${r.end_date}`;
     const prev = m.get(key);
     if (!prev) m.set(key, r);
     else {
