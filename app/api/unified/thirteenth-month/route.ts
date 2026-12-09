@@ -179,21 +179,30 @@ async function fetchCompany13th(
       if (id) deptMap.set(id, String(d.department_name ?? d.name ?? "General"));
     }
 
-    // Wage lookup (with decryption fallback)
+    // Wage lookup (only decrypt encrypted_daily_wage when plain rates are missing,
+    // and bail out per company on first key mismatch to avoid PBKDF2 overhead & log spam)
     const wageMap = new Map<number, { monthly: number; daily: number; payment: "BANK" | "CASH" }>();
+    let decryptionDisabledForCompany = false;
     for (const w of wages) {
       const uid = toNum(w.user_id);
       if (!uid) continue;
+      const monthly = toNum(w.monthly_rate);
       let daily = toNum(w.daily_wage);
-      if (w.encrypted_daily_wage && typeof w.encrypted_daily_wage === "string") {
-        try {
-          const dec = decryptNumber(w.encrypted_daily_wage);
-          if (dec > 0) daily = dec;
-        } catch {
-          // ignore decrypt fallback
+      if (
+        !decryptionDisabledForCompany &&
+        monthly <= 0 &&
+        daily <= 0 &&
+        w.encrypted_daily_wage &&
+        typeof w.encrypted_daily_wage === "string"
+      ) {
+        const dec = decryptNumber(w.encrypted_daily_wage);
+        if (dec > 0) {
+          daily = dec;
+        } else {
+          // Different encryption key for this entity — fall back to posted run rates instead
+          decryptionDisabledForCompany = true;
         }
       }
-      const monthly = toNum(w.monthly_rate);
       const isCard = w.isCard;
       const payment: "BANK" | "CASH" =
         isCard === 0 || isCard === false || isCard === "0" ? "CASH" : "BANK";
