@@ -77,6 +77,7 @@ export default function UnifiedEmployeeCutoffModule() {
   const [endDate, setEndDate] = useState(`${currentYear}-12-31`);
   const [selectedCutoffs, setSelectedCutoffs] = useState<string[]>([]); // empty = ALL in range
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [consolidateTransfers, setConsolidateTransfers] = useState(true);
 
   // UI view states
   const [viewMode, setViewMode] = useState<"DETAILED" | "SUMMARY">("DETAILED");
@@ -108,6 +109,7 @@ export default function UnifiedEmployeeCutoffModule() {
           end_date: endDate,
           companies: selectedCompanies.length > 0 ? selectedCompanies.join(",") : "ALL",
           include_inactive: includeInactive ? "1" : "0",
+          consolidate_transfers: consolidateTransfers ? "1" : "0",
         });
         if (selectedCutoffs.length > 0) {
           params.set("cutoffs", selectedCutoffs.join(","));
@@ -150,7 +152,7 @@ export default function UnifiedEmployeeCutoffModule() {
         setRefreshing(false);
       }
     },
-    [startDate, endDate, selectedCompanies, selectedCutoffs, includeInactive]
+    [startDate, endDate, selectedCompanies, selectedCutoffs, includeInactive, consolidateTransfers]
   );
 
   useEffect(() => {
@@ -466,6 +468,20 @@ export default function UnifiedEmployeeCutoffModule() {
 
               <Button
                 type="button"
+                variant={consolidateTransfers ? "default" : "outline"}
+                size="sm"
+                onClick={() => setConsolidateTransfers((v) => !v)}
+                className={`h-9 rounded-xl text-xs gap-1.5 cursor-pointer ${
+                  consolidateTransfers ? "bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600" : ""
+                }`}
+                title="Automatically merges inactive cutoff history from previous companies into an employee's current active company"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                Merge Transfers: {consolidateTransfers ? "ON" : "OFF"}
+              </Button>
+
+              <Button
+                type="button"
                 variant={includeInactive ? "default" : "outline"}
                 size="sm"
                 onClick={() => setIncludeInactive((v) => !v)}
@@ -578,6 +594,14 @@ export default function UnifiedEmployeeCutoffModule() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-foreground">{emp.employee_name}</span>
+                      {emp.transferred_from && emp.transferred_from.length > 0 && (
+                        <Badge
+                          variant="outline"
+                          className="text-[9px] px-1.5 py-0 border-indigo-500/50 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10"
+                        >
+                          Merged from {emp.transferred_from.join(", ")}
+                        </Badge>
+                      )}
                       {emp.is_inactive && (
                         <Badge
                           variant="outline"
@@ -630,6 +654,14 @@ export default function UnifiedEmployeeCutoffModule() {
                             <span className="ml-2 text-[10px] font-mono text-muted-foreground">
                               ({c.run_ref})
                             </span>
+                            {c.source_company_name && (
+                              <Badge
+                                variant="outline"
+                                className="ml-2 text-[9px] px-1.5 py-0 border-indigo-400/50 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10"
+                              >
+                                from {c.source_company_name}
+                              </Badge>
+                            )}
                           </td>
                           <td className="py-2.5 px-4 text-right font-mono text-foreground">
                             {peso(c.basic_pay)}
