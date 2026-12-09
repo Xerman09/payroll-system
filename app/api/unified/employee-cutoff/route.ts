@@ -76,7 +76,7 @@ async function fetchCompanyCutoffs(
     const timeoutId = setTimeout(() => controller.abort(), 12000);
 
     const pathUsers =
-      "/items/user?limit=1500&filter[is_employee][_eq]=1&fields=user_id,user_fname,user_mname,user_lname,user_department,is_deleted";
+      "/items/user?limit=1500&filter[is_employee][_eq]=1&fields=user_id,user_fname,user_mname,user_lname,user_department,user_dateOfHire,is_deleted";
     const pathDepts =
       "/items/department?limit=500&fields=department_id,department_name,is_delete";
     const pathRuns =
@@ -232,6 +232,7 @@ async function fetchCompanyCutoffs(
         company_id: company.id,
         company_name: company.name,
         company_color: company.color,
+        hire_date: u.user_dateOfHire ? String(u.user_dateOfHire).slice(0, 10) : null,
         is_inactive: inactive,
         cutoffs,
         total_basic_pay: totalBasic,

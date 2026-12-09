@@ -343,6 +343,7 @@ export default function ThirteenthMonthBasicModule({
 
       return {
         name: l.employee_name,
+        hireDate: l.hire_date,
         cutoffs,
         forecastedMonths,
         totalBasis: l.total_basic_earned,
