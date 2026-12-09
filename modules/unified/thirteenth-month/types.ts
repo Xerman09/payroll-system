@@ -40,6 +40,7 @@ export interface Unified13thEmployeeRow {
   net_13th_month: number;
   payment_method: "BANK" | "CASH";
   is_inactive: boolean;
+  transferred_from?: string[];
   cutoff_breakdown: Unified13thCutoffBreakdown[];
   monthly_breakdown: Unified13thMonthBreakdown[];
 }

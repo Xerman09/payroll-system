@@ -76,6 +76,7 @@ export default function UnifiedThirteenthMonthModule() {
   const [forecastDec, setForecastDec] = useState(true);
   const [includeInactive, setIncludeInactive] = useState(false);
   const [deductLateUt, setDeductLateUt] = useState(true);
+  const [consolidateTransfers, setConsolidateTransfers] = useState(true);
 
   // Data
   const [overall, setOverall] = useState<Overall13thSummary>(initialOverall);
@@ -105,6 +106,7 @@ export default function UnifiedThirteenthMonthModule() {
           include_leave: "0",
           forecast_months: forecastDec ? `${year}-12` : "",
           include_inactive: includeInactive ? "1" : "0",
+          consolidate_transfers: consolidateTransfers ? "1" : "0",
         });
 
         const res = await fetch(`/api/unified/thirteenth-month?${params.toString()}`, {
@@ -134,7 +136,7 @@ export default function UnifiedThirteenthMonthModule() {
         setRefreshing(false);
       }
     },
-    [year, mode, forecastDec, includeInactive, deductLateUt]
+    [year, mode, forecastDec, includeInactive, deductLateUt, consolidateTransfers]
   );
 
   useEffect(() => {
@@ -372,6 +374,23 @@ export default function UnifiedThirteenthMonthModule() {
                 Late/UT: {deductLateUt ? "Deducted" : "Ignored"}
               </Button>
             )}
+
+            {/* Merge Transferred Employees Toggle */}
+            <Button
+              type="button"
+              variant={consolidateTransfers ? "default" : "outline"}
+              size="sm"
+              onClick={() => setConsolidateTransfers((v) => !v)}
+              className={`h-9 rounded-xl text-xs gap-1.5 cursor-pointer ${
+                consolidateTransfers
+                  ? "bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600"
+                  : ""
+              }`}
+              title="Consolidates inactive historical payroll from previous companies into the employee's current active company"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Merge Transfers: {consolidateTransfers ? "ON" : "OFF"}
+            </Button>
 
             {/* Show Inactive Toggle */}
             <Button

@@ -260,6 +260,14 @@ export function Unified13thEmployeeTable({
                     <td className="py-3 px-3">
                       <div className="font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
                         <span>{emp.employee_name}</span>
+                        {emp.transferred_from && emp.transferred_from.length > 0 && (
+                          <Badge
+                            variant="outline"
+                            className="text-[9px] px-1.5 py-0 border-indigo-500/50 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10"
+                          >
+                            Merged from {emp.transferred_from.join(", ")}
+                          </Badge>
+                        )}
                         {emp.is_inactive && (
                           <Badge
                             variant="outline"

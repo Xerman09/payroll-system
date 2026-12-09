@@ -6,6 +6,7 @@ export interface UnifiedCutoffLineItem {
   cutoff_start: string;      // YYYY-MM-DD
   cutoff_end: string;        // YYYY-MM-DD
   run_ref: string;
+  source_company_name?: string; // Set when cutoff was consolidated from a previous company
   basic_pay: number;
   leave_amount: number;      // System paid leave (payroll_run_employee.leave_amount)
   manual_leave_pay: number;  // Leave-related manual additions from breakdown_json
@@ -26,6 +27,7 @@ export interface UnifiedEmployeeCutoffGroup {
   company_color: string;
   hire_date: string | null;
   is_inactive: boolean;
+  transferred_from?: string[]; // Previous company names whose inactive records were consolidated here
   cutoffs: UnifiedCutoffLineItem[];
   total_basic_pay: number;
   total_leave_pay: number;

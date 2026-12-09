@@ -94,10 +94,14 @@ export async function exportDetailedEmployeeCutoffExcel(
 
   for (const emp of employees) {
     // 1. Employee Header Banner
+    const transferNote =
+      emp.transferred_from && emp.transferred_from.length > 0
+        ? ` (incl. ${emp.transferred_from.join(", ")})`
+        : "";
     const empRow = ws.addRow([
       emp.employee_name,
       `Dept: ${emp.department_name}`,
-      `Company: ${emp.company_name}`,
+      `Company: ${emp.company_name}${transferNote}`,
       `Hired: ${formatHireDate(emp.hire_date)}`,
       `${emp.cutoffs.length} Cutoff${emp.cutoffs.length === 1 ? "" : "s"}`,
     ]);
@@ -150,8 +154,11 @@ export async function exportDetailedEmployeeCutoffExcel(
 
     // 3. Cutoff Data Rows
     emp.cutoffs.forEach((c, idx) => {
+      const label = c.source_company_name
+        ? `${c.cutoff_label} [from ${c.source_company_name}]`
+        : c.cutoff_label;
       const r = ws.addRow([
-        c.cutoff_label,
+        label,
         Math.round(c.basic_pay * 100) / 100,
         Math.round(c.leave_pay * 100) / 100,
         Math.round(c.deduction_late_ut * 100) / 100,

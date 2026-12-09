@@ -37,6 +37,33 @@ function isDeletedFlag(val: unknown): boolean {
   return inner === 1 || inner === true || inner === "1" || Number(inner) === 1;
 }
 
+function normalizeNamePart(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+interface EmployeeIdentity {
+  fname: string;
+  mname: string;
+  lname: string;
+}
+
+function isSamePerson(a: EmployeeIdentity, b: EmployeeIdentity): boolean {
+  if (!a.fname || !a.lname || !b.fname || !b.lname) return false;
+  if (a.fname !== b.fname || a.lname !== b.lname) return false;
+  if (a.mname && b.mname && a.mname[0] !== b.mname[0]) return false;
+  return true;
+}
+
+interface Internal13thEmployee {
+  row: Unified13thEmployeeRow;
+  identity: EmployeeIdentity;
+  payPerDay: number;
+}
+
 interface MonthSlot {
   key: string;
   name: string;
@@ -100,7 +127,7 @@ async function fetchCompany13th(
   company: CompanyConfig,
   req: NextRequest,
   opts: ComputeOptions
-): Promise<{ summary: Company13thSummary; employees: Unified13thEmployeeRow[] }> {
+): Promise<{ summary: Company13thSummary; employees: Internal13thEmployee[] }> {
   const emptySummary: Company13thSummary = {
     company_id: company.id,
     company_name: company.name,
@@ -276,7 +303,7 @@ async function fetchCompany13th(
 
     let activeCount = 0;
     let inactiveCount = 0;
-    const employees: Unified13thEmployeeRow[] = [];
+    const employees: Internal13thEmployee[] = [];
 
     for (const u of users) {
       const uid = toNum(u.user_id ?? u.id);
@@ -285,8 +312,6 @@ async function fetchCompany13th(
       const inactive = isDeletedFlag(u.is_deleted);
       if (inactive) inactiveCount++;
       else activeCount++;
-
-      if (inactive && !opts.includeInactive) continue;
 
       const fname = String(u.user_fname || "");
       const mname = u.user_mname ? ` ${u.user_mname}` : "";
@@ -381,40 +406,37 @@ async function fetchCompany13th(
       }));
 
       employees.push({
-        row_key: `${company.id}-${uid}`,
-        company_id: company.id,
-        company_name: company.name,
-        company_color: company.color,
-        user_id: uid,
-        employee_name: employeeName,
-        department_name: departmentName,
-        position: String(u.user_position || "Staff"),
-        hire_date: hireDate,
-        monthly_salary: monthlySalary,
-        total_basic_earned: totalBasicEarned,
-        total_days_worked: totalDaysWorked,
-        cutoffs_count: cutoffs.length,
-        computed_13th_month: computed13th,
-        taxable_amount: taxable,
-        tax_withheld: tax,
-        net_13th_month: net13th,
-        payment_method: w.payment,
-        is_inactive: inactive,
-        cutoff_breakdown: cutoffBreakdown,
-        monthly_breakdown: monthlyBreakdown,
+        identity: {
+          fname: normalizeNamePart(fname),
+          mname: normalizeNamePart(String(u.user_mname || "")),
+          lname: normalizeNamePart(lname),
+        },
+        payPerDay,
+        row: {
+          row_key: `${company.id}-${uid}`,
+          company_id: company.id,
+          company_name: company.name,
+          company_color: company.color,
+          user_id: uid,
+          employee_name: employeeName,
+          department_name: departmentName,
+          position: String(u.user_position || "Staff"),
+          hire_date: hireDate,
+          monthly_salary: monthlySalary,
+          total_basic_earned: totalBasicEarned,
+          total_days_worked: totalDaysWorked,
+          cutoffs_count: cutoffs.length,
+          computed_13th_month: computed13th,
+          taxable_amount: taxable,
+          tax_withheld: tax,
+          net_13th_month: net13th,
+          payment_method: w.payment,
+          is_inactive: inactive,
+          cutoff_breakdown: cutoffBreakdown,
+          monthly_breakdown: monthlyBreakdown,
+        },
       });
     }
-
-    const totalBasic = round2(employees.reduce((s, e) => s + e.total_basic_earned, 0));
-    const totalGross = round2(employees.reduce((s, e) => s + e.computed_13th_month, 0));
-    const totalTax = round2(employees.reduce((s, e) => s + e.tax_withheld, 0));
-    const totalNet = round2(employees.reduce((s, e) => s + e.net_13th_month, 0));
-    const bankPayout = round2(
-      employees.filter((e) => e.payment_method === "BANK").reduce((s, e) => s + e.net_13th_month, 0)
-    );
-    const cashPayout = round2(
-      employees.filter((e) => e.payment_method === "CASH").reduce((s, e) => s + e.net_13th_month, 0)
-    );
 
     return {
       summary: {
@@ -424,14 +446,14 @@ async function fetchCompany13th(
         online: true,
         active_employees: activeCount,
         inactive_employees: inactiveCount,
-        displayed_employees: employees.length,
-        total_basic_earned: totalBasic,
-        total_gross_13th: totalGross,
-        total_tax_withheld: totalTax,
-        total_net_13th: totalNet,
-        average_payout: employees.length > 0 ? round2(totalNet / employees.length) : 0,
-        bank_payout: bankPayout,
-        cash_payout: cashPayout,
+        displayed_employees: 0,
+        total_basic_earned: 0,
+        total_gross_13th: 0,
+        total_tax_withheld: 0,
+        total_net_13th: 0,
+        average_payout: 0,
+        bank_payout: 0,
+        cash_payout: 0,
       },
       employees,
     };
@@ -467,6 +489,7 @@ export async function GET(req: NextRequest) {
     const deductLateUt = sp.get("deduct_late_ut") !== "0";
     const includeLeave = sp.get("include_leave") === "1";
     const includeInactive = sp.get("include_inactive") === "1";
+    const consolidateTransfers = sp.get("consolidate_transfers") !== "0";
 
     const forecastRaw = sp.get("forecast_months");
     const forecastedMonths =
@@ -502,8 +525,127 @@ export async function GET(req: NextRequest) {
       visibleCompanies.map((company) => fetchCompany13th(company, req, opts))
     );
 
-    const companies = results.map((r) => r.summary);
-    const employees = results.flatMap((r) => r.employees);
+    const allInternal = results.flatMap((r) => r.employees);
+
+    // Consolidate inactive records from previous companies into active records in the new company
+    const mergedInactiveKeys = new Set<string>();
+    if (consolidateTransfers) {
+      const activeList = allInternal.filter((e) => !e.row.is_inactive);
+      const inactiveList = allInternal.filter((e) => e.row.is_inactive);
+
+      for (const inact of inactiveList) {
+        if (inact.row.cutoffs_count === 0 && inact.row.total_basic_earned === 0) continue;
+
+        const match = activeList.find(
+          (act) =>
+            act.row.company_id !== inact.row.company_id &&
+            isSamePerson(act.identity, inact.identity)
+        );
+        if (!match) continue;
+
+        // Merge cutoffs chronologically
+        const combinedCutoffs = [
+          ...match.row.cutoff_breakdown,
+          ...inact.row.cutoff_breakdown,
+        ].sort((a, b) => a.cutoff_start.localeCompare(b.cutoff_start));
+
+        // Merge monthly breakdown (adding previous company's actual earned into non-forecasted months)
+        const combinedMonthly: Unified13thMonthBreakdown[] = match.row.monthly_breakdown.map(
+          (m, idx) => {
+            const prevM = inact.row.monthly_breakdown[idx];
+            if (!prevM || (prevM.actual_amount === 0 && prevM.cutoffs_count === 0)) return m;
+
+            const mergedActual = round2(m.actual_amount + prevM.actual_amount);
+            const mergedCredited = m.is_forecasted
+              ? m.credited_amount
+              : round2(m.credited_amount + prevM.actual_amount);
+            const mergedShare =
+              mode === "BASIC"
+                ? round2(mergedCredited / divisor)
+                : round2(mergedCredited * match.payPerDay);
+
+            return {
+              ...m,
+              actual_amount: mergedActual,
+              credited_amount: mergedCredited,
+              share_13th: mergedShare,
+              cutoffs_count: m.cutoffs_count + prevM.cutoffs_count,
+            };
+          }
+        );
+
+        const newTotalBasic =
+          mode === "BASIC"
+            ? round2(combinedMonthly.reduce((s, m) => s + m.credited_amount, 0))
+            : round2(match.row.total_basic_earned + inact.row.total_basic_earned);
+        const newTotalDays =
+          mode === "DAYS"
+            ? round2(combinedMonthly.reduce((s, m) => s + m.credited_amount, 0))
+            : round2(match.row.total_days_worked + inact.row.total_days_worked);
+        const newComputed13th =
+          mode === "BASIC"
+            ? round2(newTotalBasic / divisor)
+            : round2(newTotalDays * match.payPerDay);
+        const newTaxable = Math.max(0, round2(newComputed13th - 90000));
+        const newTax = newTaxable > 0 ? round2(newTaxable * 0.15) : 0;
+        const newNet = Math.max(0, round2(newComputed13th - newTax));
+
+        const prevFrom = match.row.transferred_from || [];
+        if (!prevFrom.includes(inact.row.company_name)) {
+          prevFrom.push(inact.row.company_name);
+        }
+
+        match.row.cutoff_breakdown = combinedCutoffs;
+        match.row.monthly_breakdown = combinedMonthly;
+        match.row.cutoffs_count = combinedCutoffs.length;
+        match.row.total_basic_earned = newTotalBasic;
+        match.row.total_days_worked = newTotalDays;
+        match.row.computed_13th_month = newComputed13th;
+        match.row.taxable_amount = newTaxable;
+        match.row.tax_withheld = newTax;
+        match.row.net_13th_month = newNet;
+        match.row.transferred_from = prevFrom;
+
+        if (!match.row.hire_date && inact.row.hire_date) {
+          match.row.hire_date = inact.row.hire_date;
+        }
+
+        mergedInactiveKeys.add(inact.row.row_key);
+      }
+    }
+
+    const employees: Unified13thEmployeeRow[] = allInternal
+      .filter((e) => !mergedInactiveKeys.has(e.row.row_key))
+      .filter((e) => includeInactive || !e.row.is_inactive)
+      .map((e) => e.row);
+
+    // Recompute per-company summaries from consolidated employees
+    const companies: Company13thSummary[] = results.map((r) => {
+      if (!r.summary.online) return r.summary;
+      const compEmps = employees.filter((e) => e.company_id === r.summary.company_id);
+      const cBasic = round2(compEmps.reduce((s, e) => s + e.total_basic_earned, 0));
+      const cGross = round2(compEmps.reduce((s, e) => s + e.computed_13th_month, 0));
+      const cTax = round2(compEmps.reduce((s, e) => s + e.tax_withheld, 0));
+      const cNet = round2(compEmps.reduce((s, e) => s + e.net_13th_month, 0));
+      const cBank = round2(
+        compEmps.filter((e) => e.payment_method === "BANK").reduce((s, e) => s + e.net_13th_month, 0)
+      );
+      const cCash = round2(
+        compEmps.filter((e) => e.payment_method === "CASH").reduce((s, e) => s + e.net_13th_month, 0)
+      );
+
+      return {
+        ...r.summary,
+        displayed_employees: compEmps.length,
+        total_basic_earned: cBasic,
+        total_gross_13th: cGross,
+        total_tax_withheld: cTax,
+        total_net_13th: cNet,
+        average_payout: compEmps.length > 0 ? round2(cNet / compEmps.length) : 0,
+        bank_payout: cBank,
+        cash_payout: cCash,
+      };
+    });
 
     const onlineCompanies = companies.filter((c) => c.online);
     const totalActive = companies.reduce((s, c) => s + c.active_employees, 0);

@@ -74,6 +74,28 @@ function extractManualLeavePay(breakdownRaw: unknown): number {
   return round2(sum);
 }
 
+function normalizeNamePart(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+interface EmployeeIdentity {
+  fname: string;
+  mname: string;
+  lname: string;
+}
+
+function isSamePerson(a: EmployeeIdentity, b: EmployeeIdentity): boolean {
+  if (!a.fname || !a.lname || !b.fname || !b.lname) return false;
+  if (a.fname !== b.fname || a.lname !== b.lname) return false;
+  // If both have middle names/initials, ensure the first initial doesn't conflict
+  if (a.mname && b.mname && a.mname[0] !== b.mname[0]) return false;
+  return true;
+}
+
 function formatCutoffLabel(startStr: string, endStr: string, fallback?: string): string {
   try {
     if (startStr && endStr) {
@@ -97,7 +119,11 @@ interface FetchOpts {
   startDate: string;
   endDate: string;
   selectedCutoffSet: Set<string>;
-  includeInactive: boolean;
+}
+
+interface InternalEmployeeGroup {
+  group: UnifiedEmployeeCutoffGroup;
+  identity: EmployeeIdentity;
 }
 
 async function fetchCompanyCutoffs(
@@ -107,7 +133,7 @@ async function fetchCompanyCutoffs(
 ): Promise<{
   status: UnifiedCompanyStatus;
   cutoffsFound: AvailableCutoffPeriod[];
-  employees: UnifiedEmployeeCutoffGroup[];
+  employees: InternalEmployeeGroup[];
 }> {
   try {
     const headers = buildForwardHeaders(req, company, { forceServiceToken: true });
@@ -242,14 +268,13 @@ async function fetchCompanyCutoffs(
       userCutoffMap.set(uid, existing);
     }
 
-    const employees: UnifiedEmployeeCutoffGroup[] = [];
+    const employees: InternalEmployeeGroup[] = [];
 
     for (const u of users) {
       const uid = toNum(u.user_id ?? u.id);
       if (!uid) continue;
 
       const inactive = isDeletedFlag(u.is_deleted);
-      if (inactive && !opts.includeInactive) continue;
 
       const cutoffs = (userCutoffMap.get(uid) || []).sort((a, b) =>
         a.cutoff_start.localeCompare(b.cutoff_start)
@@ -271,26 +296,33 @@ async function fetchCompanyCutoffs(
       const grandTotal = round2(cutoffs.reduce((s, c) => s + c.total, 0));
 
       employees.push({
-        row_key: `${company.id}-${uid}`,
-        user_id: uid,
-        employee_name: employeeName,
-        department_name: departmentName,
-        company_id: company.id,
-        company_name: company.name,
-        company_color: company.color,
-        hire_date: u.user_dateOfHire ? String(u.user_dateOfHire).slice(0, 10) : null,
-        is_inactive: inactive,
-        cutoffs,
-        total_basic_pay: totalBasic,
-        total_leave_pay: totalLeave,
-        total_late_deduction: totalLate,
-        total_undertime_deduction: totalUt,
-        total_deduction: totalDed,
-        grand_total: grandTotal,
+        identity: {
+          fname: normalizeNamePart(fname),
+          mname: normalizeNamePart(String(u.user_mname || "")),
+          lname: normalizeNamePart(lname),
+        },
+        group: {
+          row_key: `${company.id}-${uid}`,
+          user_id: uid,
+          employee_name: employeeName,
+          department_name: departmentName,
+          company_id: company.id,
+          company_name: company.name,
+          company_color: company.color,
+          hire_date: u.user_dateOfHire ? String(u.user_dateOfHire).slice(0, 10) : null,
+          is_inactive: inactive,
+          cutoffs,
+          total_basic_pay: totalBasic,
+          total_leave_pay: totalLeave,
+          total_late_deduction: totalLate,
+          total_undertime_deduction: totalUt,
+          total_deduction: totalDed,
+          grand_total: grandTotal,
+        },
       });
     }
 
-    employees.sort((a, b) => a.employee_name.localeCompare(b.employee_name));
+    employees.sort((a, b) => a.group.employee_name.localeCompare(b.group.employee_name));
 
     return {
       status: {
@@ -333,6 +365,7 @@ export async function GET(req: NextRequest) {
     const startDate = sp.get("start_date") || `${currentYear}-01-01`;
     const endDate = sp.get("end_date") || `${currentYear}-12-31`;
     const includeInactive = sp.get("include_inactive") === "1";
+    const consolidateTransfers = sp.get("consolidate_transfers") !== "0";
 
     const companiesRaw = sp.get("companies") || "ALL";
     const selectedCompanyIds =
@@ -354,26 +387,97 @@ export async function GET(req: NextRequest) {
     );
 
     const visibleCompanies = COMPANIES.filter((c) => !c.hidden);
-    const targetCompanies = selectedCompanyIds
-      ? visibleCompanies.filter((c) => selectedCompanyIds.has(c.id))
-      : visibleCompanies;
+    // When consolidating transfers, scan all visible companies so inactive history from
+    // a previous company can be merged into an employee's current active company.
+    const companiesToFetch =
+      consolidateTransfers || !selectedCompanyIds
+        ? visibleCompanies
+        : visibleCompanies.filter((c) => selectedCompanyIds.has(c.id));
 
     const results = await Promise.all(
-      targetCompanies.map((company) =>
+      companiesToFetch.map((company) =>
         fetchCompanyCutoffs(company, req, {
           startDate,
           endDate,
           selectedCutoffSet,
-          includeInactive,
         })
       )
     );
 
-    // Build full company status list (keeping unselected companies visible in the picker)
+    const allInternal = results.flatMap((r) => r.employees);
+
+    // Consolidate inactive records from previous companies into active records in the new company
+    const mergedInactiveKeys = new Set<string>();
+    if (consolidateTransfers) {
+      const activeList = allInternal.filter((e) => !e.group.is_inactive);
+      const inactiveList = allInternal.filter((e) => e.group.is_inactive);
+
+      for (const inact of inactiveList) {
+        const match = activeList.find(
+          (act) =>
+            act.group.company_id !== inact.group.company_id &&
+            isSamePerson(act.identity, inact.identity)
+        );
+        if (!match) continue;
+
+        // Tag transferred cutoffs with their previous company name
+        const transferredCutoffs: UnifiedCutoffLineItem[] = inact.group.cutoffs.map((c) => ({
+          ...c,
+          source_company_name: inact.group.company_name,
+        }));
+
+        const combinedCutoffs = [...match.group.cutoffs, ...transferredCutoffs].sort((a, b) =>
+          a.cutoff_start.localeCompare(b.cutoff_start)
+        );
+
+        const prevList = match.group.transferred_from || [];
+        if (!prevList.includes(inact.group.company_name)) {
+          prevList.push(inact.group.company_name);
+        }
+
+        match.group.cutoffs = combinedCutoffs;
+        match.group.transferred_from = prevList;
+        match.group.total_basic_pay = round2(combinedCutoffs.reduce((s, c) => s + c.basic_pay, 0));
+        match.group.total_leave_pay = round2(combinedCutoffs.reduce((s, c) => s + c.leave_pay, 0));
+        match.group.total_late_deduction = round2(combinedCutoffs.reduce((s, c) => s + c.late_deduction, 0));
+        match.group.total_undertime_deduction = round2(
+          combinedCutoffs.reduce((s, c) => s + c.undertime_deduction, 0)
+        );
+        match.group.total_deduction = round2(combinedCutoffs.reduce((s, c) => s + c.deduction_late_ut, 0));
+        match.group.grand_total = round2(combinedCutoffs.reduce((s, c) => s + c.total, 0));
+
+        // Preserve earliest hire date if current company hire_date is missing
+        if (!match.group.hire_date && inact.group.hire_date) {
+          match.group.hire_date = inact.group.hire_date;
+        }
+
+        mergedInactiveKeys.add(inact.group.row_key);
+      }
+    }
+
+    // Filter final displayed employees by selected companies and includeInactive flag
+    const employees: UnifiedEmployeeCutoffGroup[] = allInternal
+      .filter((e) => !mergedInactiveKeys.has(e.group.row_key))
+      .filter((e) => !selectedCompanyIds || selectedCompanyIds.has(e.group.company_id))
+      .filter((e) => includeInactive || !e.group.is_inactive)
+      .map((e) => e.group)
+      .sort((a, b) => a.employee_name.localeCompare(b.employee_name));
+
+    // Recompute per-company status counts based on final displayed employees
+    const countByCompany = new Map<string, number>();
+    for (const emp of employees) {
+      countByCompany.set(emp.company_id, (countByCompany.get(emp.company_id) || 0) + 1);
+    }
+
     const resultStatusMap = new Map(results.map((r) => [r.status.company_id, r.status]));
     const companies: UnifiedCompanyStatus[] = visibleCompanies.map((c) => {
       const found = resultStatusMap.get(c.id);
-      if (found) return found;
+      if (found) {
+        return {
+          ...found,
+          employee_count: countByCompany.get(c.id) || 0,
+        };
+      }
       return {
         company_id: c.id,
         company_name: c.name,
@@ -395,8 +499,6 @@ export async function GET(req: NextRequest) {
     const available_cutoffs = Array.from(allCutoffsMap.values()).sort((a, b) =>
       a.cutoff_start.localeCompare(b.cutoff_start)
     );
-
-    const employees = results.flatMap((r) => r.employees);
 
     const overall = {
       total_employees: employees.length,
