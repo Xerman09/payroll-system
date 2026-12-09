@@ -53,6 +53,20 @@ function peso(v: number): string {
   return `₱${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function formatHireDate(dStr?: string | null): string {
+  if (!dStr) return "—";
+  try {
+    const parts = dStr.slice(0, 10).split("-").map(Number);
+    if (parts.length === 3) {
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      if (!isNaN(dt.getTime())) return format(dt, "MMM dd, yyyy");
+    }
+    return dStr;
+  } catch {
+    return dStr;
+  }
+}
+
 export default function UnifiedEmployeeCutoffModule() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -585,6 +599,10 @@ export default function UnifiedEmployeeCutoffModule() {
                       />
                       {emp.company_name}
                     </Badge>
+                    <span className="text-muted-foreground">|</span>
+                    <span className="text-muted-foreground">
+                      Date of Hire: <b className="text-foreground">{formatHireDate(emp.hire_date)}</b>
+                    </span>
                   </div>
 
                   <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
@@ -676,6 +694,7 @@ export default function UnifiedEmployeeCutoffModule() {
                     <th className="py-3 px-4 text-left">Name</th>
                     <th className="py-3 px-4 text-left">Department</th>
                     <th className="py-3 px-4 text-left">Company</th>
+                    <th className="py-3 px-3 text-center">Date of Hire</th>
                     <th className="py-3 px-3 text-center">Cutoffs</th>
                     <th className="py-3 px-4 text-right">Total Basic Pay</th>
                     <th className="py-3 px-4 text-right">Leave Pay</th>
@@ -709,6 +728,9 @@ export default function UnifiedEmployeeCutoffModule() {
                           {emp.company_name}
                         </Badge>
                       </td>
+                      <td className="py-3 px-3 text-center font-mono text-muted-foreground">
+                        {formatHireDate(emp.hire_date)}
+                      </td>
                       <td className="py-3 px-3 text-center font-mono">
                         <Badge variant="secondary" className="text-[10px]">
                           {emp.cutoffs.length}
@@ -731,7 +753,7 @@ export default function UnifiedEmployeeCutoffModule() {
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-border bg-muted/60 font-bold text-foreground">
-                    <td colSpan={3} className="py-3 px-4">
+                    <td colSpan={4} className="py-3 px-4">
                       Grand Total ({filteredStats.employees} Employees)
                     </td>
                     <td className="py-3 px-3 text-center font-mono">{filteredStats.cutoffs}</td>
