@@ -294,6 +294,7 @@ export default function ThirteenthMonthModule({ initialUserId }: ThirteenthMonth
 
     const excelRows: Excel13thRow[] = exportList.map((l) => ({
       name: l.employee_name,
+      hireDate: l.hire_date,
       cutoffs: (l.days_breakdown || []).map((c) => {
         const key =
           c.cutoff_start && c.cutoff_end

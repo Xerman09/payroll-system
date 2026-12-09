@@ -21,6 +21,7 @@ export interface UnifiedEmployeeCutoffGroup {
   company_id: string;
   company_name: string;
   company_color: string;
+  hire_date: string | null;
   is_inactive: boolean;
   cutoffs: UnifiedCutoffLineItem[];
   total_basic_pay: number;

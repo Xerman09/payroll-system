@@ -240,6 +240,7 @@ export default function UnifiedThirteenthMonthModule() {
     const excelRows: Excel13thRow[] = list.map((e) => ({
       company: e.company_name,
       name: e.employee_name,
+      hireDate: e.hire_date,
       cutoffs: (e.cutoff_breakdown || []).map((c) => ({
         key: c.cutoff_key,
         label: formatCutoffHeaderLabel(c.cutoff_start, c.cutoff_end, c.cutoff_key),

@@ -11,6 +11,7 @@ export interface ExcelCutoffCell {
 export interface Excel13thRow {
   name: string;
   company?: string;    // Included for unified multi-company export
+  hireDate?: string | null;
   cutoffs: ExcelCutoffCell[];
   forecastedMonths?: { key: string; label: string; value: number }[];
   totalBasis?: number; // Total Basic Earned or Total Days Worked
@@ -35,6 +36,20 @@ const THIN_BORDER: Partial<ExcelJS.Borders> = {
   bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
   right: { style: "thin", color: { argb: "FFE2E8F0" } },
 };
+
+function formatHireDateDisplay(dStr?: string | null): string {
+  if (!dStr) return "—";
+  try {
+    const parts = dStr.slice(0, 10).split("-").map(Number);
+    if (parts.length === 3) {
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      if (!isNaN(dt.getTime())) return format(dt, "MMM dd, yyyy");
+    }
+    return dStr;
+  } catch {
+    return dStr;
+  }
+}
 
 export function formatCutoffHeaderLabel(
   startStr?: string | null,
@@ -93,6 +108,7 @@ export async function export13thMonthExcel(options: Export13thExcelOptions): Pro
   const headers: string[] = [];
   if (includeCompanyColumn) headers.push("Company");
   headers.push("Name");
+  headers.push("Date of Hire");
   for (const [, label] of sortedCutoffs) headers.push(label);
   const forecastStartCol1Based = headers.length + 1;
   for (const [, label] of sortedForecasts) headers.push(label);
@@ -100,7 +116,8 @@ export async function export13thMonthExcel(options: Export13thExcelOptions): Pro
   if (basisColumnLabel) headers.push(basisColumnLabel);
   headers.push(totalColumnLabel);
 
-  const numericStartCol0Based = includeCompanyColumn ? 2 : 1;
+  const numericStartCol0Based = includeCompanyColumn ? 3 : 2;
+  const hireCol1Based = includeCompanyColumn ? 3 : 2;
   const numColsCount = headers.length - numericStartCol0Based;
   const colTotals = new Array<number>(numColsCount).fill(0);
 
@@ -180,6 +197,7 @@ export async function export13thMonthExcel(options: Export13thExcelOptions): Pro
     const rowValues: (string | number)[] = [];
     if (includeCompanyColumn) rowValues.push(r.company || "");
     rowValues.push(r.name);
+    rowValues.push(formatHireDateDisplay(r.hireDate));
 
     let tIdx = 0;
     for (const [key] of sortedCutoffs) {
@@ -216,12 +234,14 @@ export async function export13thMonthExcel(options: Export13thExcelOptions): Pro
       cell.font = {
         name: "Calibri",
         size: 10,
-        bold: colNumber <= numericStartCol0Based || isTotalCol || isBasisCol,
+        bold: colNumber < hireCol1Based || isTotalCol || isBasisCol,
         color: {
           argb: isTotalCol
             ? "FF047857"
             : isForecastCol
             ? "FF5B21B6"
+            : colNumber === hireCol1Based
+            ? "FF475569"
             : "FF0F172A",
         },
       };
@@ -236,7 +256,12 @@ export async function export13thMonthExcel(options: Export13thExcelOptions): Pro
 
       cell.alignment = {
         vertical: "middle",
-        horizontal: colNumber <= numericStartCol0Based ? "left" : "right",
+        horizontal:
+          colNumber === hireCol1Based
+            ? "center"
+            : colNumber <= numericStartCol0Based
+            ? "left"
+            : "right",
         indent: colNumber === 1 ? 1 : 0,
       };
 
@@ -252,8 +277,10 @@ export async function export13thMonthExcel(options: Export13thExcelOptions): Pro
   if (includeCompanyColumn) {
     totalValues.push("GRAND TOTAL");
     totalValues.push(`${rows.length} Employees`);
+    totalValues.push("");
   } else {
     totalValues.push(`GRAND TOTAL (${rows.length} Employees)`);
+    totalValues.push("");
   }
   for (const t of colTotals) {
     totalValues.push(Math.round(t * 100) / 100);
@@ -279,6 +306,7 @@ export async function export13thMonthExcel(options: Export13thExcelOptions): Pro
     const col = ws.getColumn(idx + 1);
     if (includeCompanyColumn && idx === 0) col.width = 28;
     else if ((!includeCompanyColumn && idx === 0) || (includeCompanyColumn && idx === 1)) col.width = 32;
+    else if (idx + 1 === hireCol1Based) col.width = 16;
     else if (idx === headers.length - 1) col.width = 24;
     else col.width = Math.max(h.length + 4, 20);
   });

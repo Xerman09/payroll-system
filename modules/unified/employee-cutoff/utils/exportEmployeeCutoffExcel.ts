@@ -5,6 +5,20 @@ import type { UnifiedEmployeeCutoffGroup } from "../types";
 
 const CURRENCY_FMT = '"₱"#,##0.00';
 
+function formatHireDate(dStr?: string | null): string {
+  if (!dStr) return "—";
+  try {
+    const parts = dStr.slice(0, 10).split("-").map(Number);
+    if (parts.length === 3) {
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      if (!isNaN(dt.getTime())) return format(dt, "MMM dd, yyyy");
+    }
+    return dStr;
+  } catch {
+    return dStr;
+  }
+}
+
 const THIN_BORDER: Partial<ExcelJS.Borders> = {
   top: { style: "thin", color: { argb: "FFE2E8F0" } },
   left: { style: "thin", color: { argb: "FFE2E8F0" } },
@@ -81,12 +95,12 @@ export async function exportDetailedEmployeeCutoffExcel(
   ws.addRow([]).height = 12;
 
   for (const emp of employees) {
-    // 1. Employee Header Banner: Name | Department | Company
+    // 1. Employee Header Banner: Name | Department | Company | Date of Hire
     const empRow = ws.addRow([
       emp.employee_name,
       `Dept: ${emp.department_name}`,
       `Company: ${emp.company_name}`,
-      `${emp.cutoffs.length} Cutoff${emp.cutoffs.length === 1 ? "" : "s"}`,
+      `Hired: ${formatHireDate(emp.hire_date)}`,
     ]);
     empRow.height = 26;
     empRow.eachCell((cell, colNumber) => {
@@ -264,6 +278,7 @@ export async function exportSummaryEmployeeCutoffExcel(
     { key: "name", width: 32 },
     { key: "dept", width: 26 },
     { key: "company", width: 28 },
+    { key: "hire_date", width: 16 },
     { key: "cutoffs", width: 12 },
     { key: "basic", width: 20 },
     { key: "ded", width: 28 },
@@ -271,7 +286,7 @@ export async function exportSummaryEmployeeCutoffExcel(
   ];
 
   // Title Banner
-  ws.mergeCells("A1:G1");
+  ws.mergeCells("A1:H1");
   const titleCell = ws.getCell("A1");
   titleCell.value = "UNIFIED EMPLOYEE CUTOFF SUMMARY";
   titleCell.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FFFFFFFF" } };
@@ -279,7 +294,7 @@ export async function exportSummaryEmployeeCutoffExcel(
   titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
   ws.getRow(1).height = 32;
 
-  ws.mergeCells("A2:G2");
+  ws.mergeCells("A2:H2");
   const subCell = ws.getCell("A2");
   subCell.value = `Generated on ${format(new Date(), "MMM dd, yyyy • hh:mm a")}  |  Total Employees: ${employees.length}`;
   subCell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF475569" } };
@@ -294,6 +309,7 @@ export async function exportSummaryEmployeeCutoffExcel(
     "Name",
     "Department",
     "Company",
+    "Date of Hire",
     "Cutoffs",
     "Total Basic Pay",
     "Deduction (Late & Undertime)",
@@ -305,7 +321,7 @@ export async function exportSummaryEmployeeCutoffExcel(
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } };
     cell.alignment = {
       vertical: "middle",
-      horizontal: colNumber <= 3 ? "left" : colNumber === 4 ? "center" : "right",
+      horizontal: colNumber <= 3 ? "left" : colNumber <= 5 ? "center" : "right",
       indent: colNumber === 1 ? 1 : 0,
     };
     cell.border = THIN_BORDER;
@@ -317,6 +333,7 @@ export async function exportSummaryEmployeeCutoffExcel(
       emp.employee_name,
       emp.department_name,
       emp.company_name,
+      formatHireDate(emp.hire_date),
       emp.cutoffs.length,
       Math.round(emp.total_basic_pay * 100) / 100,
       Math.round(emp.total_deduction * 100) / 100,
@@ -328,12 +345,12 @@ export async function exportSummaryEmployeeCutoffExcel(
       cell.font = {
         name: "Calibri",
         size: 10,
-        bold: colNumber === 1 || colNumber === 7,
+        bold: colNumber === 1 || colNumber === 8,
         color: {
           argb:
-            colNumber === 6 && emp.total_deduction > 0
+            colNumber === 7 && emp.total_deduction > 0
               ? "FFDC2626"
-              : colNumber === 7
+              : colNumber === 8
               ? "FF047857"
               : "FF0F172A",
         },
@@ -343,10 +360,10 @@ export async function exportSummaryEmployeeCutoffExcel(
       }
       cell.alignment = {
         vertical: "middle",
-        horizontal: colNumber <= 3 ? "left" : colNumber === 4 ? "center" : "right",
+        horizontal: colNumber <= 3 ? "left" : colNumber <= 5 ? "center" : "right",
         indent: colNumber === 1 ? 1 : 0,
       };
-      if (colNumber >= 5) {
+      if (colNumber >= 6) {
         cell.numFmt = CURRENCY_FMT;
       }
       cell.border = THIN_BORDER;
@@ -363,6 +380,7 @@ export async function exportSummaryEmployeeCutoffExcel(
     `GRAND TOTAL (${employees.length} Employees)`,
     "",
     "",
+    "",
     totalCutoffs,
     grandBasic,
     grandDed,
@@ -374,10 +392,10 @@ export async function exportSummaryEmployeeCutoffExcel(
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
     cell.alignment = {
       vertical: "middle",
-      horizontal: colNumber <= 3 ? "left" : colNumber === 4 ? "center" : "right",
+      horizontal: colNumber <= 3 ? "left" : colNumber <= 5 ? "center" : "right",
       indent: colNumber === 1 ? 1 : 0,
     };
-    if (colNumber >= 5) {
+    if (colNumber >= 6) {
       cell.numFmt = CURRENCY_FMT;
     }
   });
