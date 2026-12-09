@@ -7,10 +7,13 @@ export interface UnifiedCutoffLineItem {
   cutoff_end: string;        // YYYY-MM-DD
   run_ref: string;
   basic_pay: number;
+  leave_amount: number;      // System paid leave (payroll_run_employee.leave_amount)
+  manual_leave_pay: number;  // Leave-related manual additions from breakdown_json
+  leave_pay: number;         // leave_amount + manual_leave_pay
   late_deduction: number;
   undertime_deduction: number;
   deduction_late_ut: number; // late_deduction + undertime_deduction
-  total: number;             // max(0, basic_pay - deduction_late_ut)
+  total: number;             // max(0, basic_pay + leave_pay - deduction_late_ut)
 }
 
 export interface UnifiedEmployeeCutoffGroup {
@@ -25,6 +28,7 @@ export interface UnifiedEmployeeCutoffGroup {
   is_inactive: boolean;
   cutoffs: UnifiedCutoffLineItem[];
   total_basic_pay: number;
+  total_leave_pay: number;
   total_late_deduction: number;
   total_undertime_deduction: number;
   total_deduction: number;
@@ -51,6 +55,7 @@ export interface UnifiedEmployeeCutoffOverall {
   total_employees: number;
   total_cutoff_rows: number;
   total_basic_pay: number;
+  total_leave_pay: number;
   total_deduction: number;
   grand_total: number;
 }

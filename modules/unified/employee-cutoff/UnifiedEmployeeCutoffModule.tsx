@@ -77,6 +77,7 @@ export default function UnifiedEmployeeCutoffModule() {
     total_employees: 0,
     total_cutoff_rows: 0,
     total_basic_pay: 0,
+    total_leave_pay: 0,
     total_deduction: 0,
     grand_total: 0,
   });
@@ -117,6 +118,7 @@ export default function UnifiedEmployeeCutoffModule() {
             total_employees: 0,
             total_cutoff_rows: 0,
             total_basic_pay: 0,
+            total_leave_pay: 0,
             total_deduction: 0,
             grand_total: 0,
           }
@@ -171,6 +173,7 @@ export default function UnifiedEmployeeCutoffModule() {
       employees: filteredEmployees.length,
       cutoffs: filteredEmployees.reduce((s, e) => s + e.cutoffs.length, 0),
       basicPay: filteredEmployees.reduce((s, e) => s + e.total_basic_pay, 0),
+      leavePay: filteredEmployees.reduce((s, e) => s + e.total_leave_pay, 0),
       deduction: filteredEmployees.reduce((s, e) => s + e.total_deduction, 0),
       total: filteredEmployees.reduce((s, e) => s + e.grand_total, 0),
     };
@@ -502,11 +505,14 @@ export default function UnifiedEmployeeCutoffModule() {
 
           <Card className="p-4 rounded-2xl border-border/70 bg-card/80 shadow-xs space-y-1">
             <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
-              <span>Total Basic Pay</span>
+              <span>Total Basic + Leave Pay</span>
               <Wallet className="w-4 h-4 text-indigo-500" />
             </div>
             <div className="text-2xl font-mono font-extrabold text-indigo-600 dark:text-indigo-400">
-              {peso(filteredStats.basicPay)}
+              {peso(filteredStats.basicPay + filteredStats.leavePay)}
+            </div>
+            <div className="text-[11px] font-mono text-muted-foreground">
+              Basic: {peso(filteredStats.basicPay)} • Leave: {peso(filteredStats.leavePay)}
             </div>
           </Card>
 
@@ -593,6 +599,7 @@ export default function UnifiedEmployeeCutoffModule() {
                       <tr className="border-b border-border/50 bg-muted/20 text-muted-foreground font-semibold">
                         <th className="py-2.5 px-5 text-left">Cutoff</th>
                         <th className="py-2.5 px-4 text-right">Basic Pay</th>
+                        <th className="py-2.5 px-4 text-right">Leave Pay</th>
                         <th className="py-2.5 px-4 text-right">Deduction (Late &amp; Undertime)</th>
                         <th className="py-2.5 px-5 text-right">Total</th>
                       </tr>
@@ -608,6 +615,17 @@ export default function UnifiedEmployeeCutoffModule() {
                           </td>
                           <td className="py-2.5 px-4 text-right font-mono text-foreground">
                             {peso(c.basic_pay)}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono text-sky-600 dark:text-sky-400">
+                            {c.leave_pay > 0 ? (
+                              <span
+                                title={`Paid Leave: ${peso(c.leave_amount)} | Manual Add Leave: ${peso(c.manual_leave_pay)}`}
+                              >
+                                +{peso(c.leave_pay)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">₱0.00</span>
+                            )}
                           </td>
                           <td className="py-2.5 px-4 text-right font-mono text-rose-600 dark:text-rose-400">
                             {c.deduction_late_ut > 0 ? (
@@ -631,6 +649,9 @@ export default function UnifiedEmployeeCutoffModule() {
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono text-indigo-600 dark:text-indigo-400">
                           {peso(emp.total_basic_pay)}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono text-sky-600 dark:text-sky-400">
+                          +{peso(emp.total_leave_pay)}
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono text-rose-600 dark:text-rose-400">
                           -{peso(emp.total_deduction)}
@@ -657,6 +678,7 @@ export default function UnifiedEmployeeCutoffModule() {
                     <th className="py-3 px-4 text-left">Company</th>
                     <th className="py-3 px-3 text-center">Cutoffs</th>
                     <th className="py-3 px-4 text-right">Total Basic Pay</th>
+                    <th className="py-3 px-4 text-right">Leave Pay</th>
                     <th className="py-3 px-4 text-right">Deduction (Late &amp; UT)</th>
                     <th className="py-3 px-4 text-right">Total</th>
                   </tr>
@@ -695,6 +717,9 @@ export default function UnifiedEmployeeCutoffModule() {
                       <td className="py-3 px-4 text-right font-mono text-indigo-600 dark:text-indigo-400 font-medium">
                         {peso(emp.total_basic_pay)}
                       </td>
+                      <td className="py-3 px-4 text-right font-mono text-sky-600 dark:text-sky-400">
+                        {emp.total_leave_pay > 0 ? `+${peso(emp.total_leave_pay)}` : "₱0.00"}
+                      </td>
                       <td className="py-3 px-4 text-right font-mono text-rose-600 dark:text-rose-400">
                         -{peso(emp.total_deduction)}
                       </td>
@@ -712,6 +737,9 @@ export default function UnifiedEmployeeCutoffModule() {
                     <td className="py-3 px-3 text-center font-mono">{filteredStats.cutoffs}</td>
                     <td className="py-3 px-4 text-right font-mono text-indigo-600 dark:text-indigo-400">
                       {peso(filteredStats.basicPay)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono text-sky-600 dark:text-sky-400">
+                      +{peso(filteredStats.leavePay)}
                     </td>
                     <td className="py-3 px-4 text-right font-mono text-rose-600 dark:text-rose-400">
                       -{peso(filteredStats.deduction)}

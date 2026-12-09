@@ -44,13 +44,12 @@ async function downloadWorkbook(wb: ExcelJS.Workbook, filename: string): Promise
  *
  *   Report Title Banner
  *   (spacer)
- *   [Employee Banner: Name | Department | Company]
- *   [Sub-header: Cutoff | Basic Pay | Deduction (Late & Undertime) | Total]
+ *   [Employee Banner: Name | Dept | Company | Hired | Cutoffs]
+ *   [Sub-header: Cutoff Period | Basic Pay | Leave Pay | Deduction (Late & Undertime) | Total]
  *   Cutoff 1 | ...
  *   Cutoff 2 | ...
  *   [Employee Total Row]
  *   (2 blank breathing rows)
- *   [Next Employee Banner...]
  *   ...
  *   [GRAND TOTAL Banner]
  */
@@ -66,16 +65,16 @@ export async function exportDetailedEmployeeCutoffExcel(
     views: [{ showGridLines: true }],
   });
 
-  // Generous column widths so nothing is cramped or truncated
   ws.columns = [
     { key: "col1", width: 38 },
-    { key: "col2", width: 26 },
-    { key: "col3", width: 32 },
-    { key: "col4", width: 22 },
+    { key: "col2", width: 22 },
+    { key: "col3", width: 22 },
+    { key: "col4", width: 30 },
+    { key: "col5", width: 22 },
   ];
 
   // Report Title Banner
-  ws.mergeCells("A1:D1");
+  ws.mergeCells("A1:E1");
   const titleCell = ws.getCell("A1");
   titleCell.value = "UNIFIED EMPLOYEE CUTOFF BREAKDOWN (DETAILED)";
   titleCell.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FFFFFFFF" } };
@@ -83,24 +82,24 @@ export async function exportDetailedEmployeeCutoffExcel(
   titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
   ws.getRow(1).height = 32;
 
-  ws.mergeCells("A2:D2");
+  ws.mergeCells("A2:E2");
   const subCell = ws.getCell("A2");
-  subCell.value = `Generated on ${format(new Date(), "MMM dd, yyyy • hh:mm a")}  |  Total Employees: ${employees.length}`;
+  subCell.value = `Generated on ${format(new Date(), "MMM dd, yyyy • hh:mm a")}  |  Total Employees: ${employees.length}  |  Includes Paid Leave & Manual Leave Additions`;
   subCell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF475569" } };
   subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
   subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
   ws.getRow(2).height = 22;
 
-  // Breathing space row
   ws.addRow([]).height = 12;
 
   for (const emp of employees) {
-    // 1. Employee Header Banner: Name | Department | Company | Date of Hire
+    // 1. Employee Header Banner
     const empRow = ws.addRow([
       emp.employee_name,
       `Dept: ${emp.department_name}`,
       `Company: ${emp.company_name}`,
       `Hired: ${formatHireDate(emp.hire_date)}`,
+      `${emp.cutoffs.length} Cutoff${emp.cutoffs.length === 1 ? "" : "s"}`,
     ]);
     empRow.height = 26;
     empRow.eachCell((cell, colNumber) => {
@@ -113,21 +112,22 @@ export async function exportDetailedEmployeeCutoffExcel(
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE0E7FF" } };
       cell.alignment = {
         vertical: "middle",
-        horizontal: colNumber === 4 ? "right" : "left",
+        horizontal: colNumber === 5 ? "right" : "left",
         indent: colNumber === 1 ? 1 : 0,
       };
       cell.border = {
         top: { style: "medium", color: { argb: "FF6366F1" } },
         bottom: { style: "thin", color: { argb: "FFA5B4FC" } },
         left: colNumber === 1 ? { style: "thin", color: { argb: "FFA5B4FC" } } : undefined,
-        right: colNumber === 4 ? { style: "thin", color: { argb: "FFA5B4FC" } } : undefined,
+        right: colNumber === 5 ? { style: "thin", color: { argb: "FFA5B4FC" } } : undefined,
       };
     });
 
-    // 2. Column Headers for this employee's cutoffs
+    // 2. Column Headers
     const hdrRow = ws.addRow([
       "Cutoff Period",
       "Basic Pay",
+      "Leave Pay",
       "Deduction (Late & Undertime)",
       "Total",
     ]);
@@ -153,6 +153,7 @@ export async function exportDetailedEmployeeCutoffExcel(
       const r = ws.addRow([
         c.cutoff_label,
         Math.round(c.basic_pay * 100) / 100,
+        Math.round(c.leave_pay * 100) / 100,
         Math.round(c.deduction_late_ut * 100) / 100,
         Math.round(c.total * 100) / 100,
       ]);
@@ -162,12 +163,14 @@ export async function exportDetailedEmployeeCutoffExcel(
         cell.font = {
           name: "Calibri",
           size: 10,
-          bold: colNumber === 4,
+          bold: colNumber === 5,
           color: {
             argb:
-              colNumber === 3 && c.deduction_late_ut > 0
+              colNumber === 3 && c.leave_pay > 0
+                ? "FF0284C7"
+                : colNumber === 4 && c.deduction_late_ut > 0
                 ? "FFDC2626"
-                : colNumber === 4
+                : colNumber === 5
                 ? "FF047857"
                 : "FF0F172A",
           },
@@ -191,6 +194,7 @@ export async function exportDetailedEmployeeCutoffExcel(
     const subRow = ws.addRow([
       `Employee Total (${emp.employee_name})`,
       Math.round(emp.total_basic_pay * 100) / 100,
+      Math.round(emp.total_leave_pay * 100) / 100,
       Math.round(emp.total_deduction * 100) / 100,
       Math.round(emp.grand_total * 100) / 100,
     ]);
@@ -202,9 +206,11 @@ export async function exportDetailedEmployeeCutoffExcel(
         bold: true,
         color: {
           argb:
-            colNumber === 3 && emp.total_deduction > 0
+            colNumber === 3 && emp.total_leave_pay > 0
+              ? "FF0369A1"
+              : colNumber === 4 && emp.total_deduction > 0
               ? "FFB91C1C"
-              : colNumber === 4
+              : colNumber === 5
               ? "FF065F46"
               : "FF0F172A",
         },
@@ -226,19 +232,20 @@ export async function exportDetailedEmployeeCutoffExcel(
       };
     });
 
-    // 2 blank breathing rows between employees for clean visual separation
     ws.addRow([]).height = 10;
     ws.addRow([]).height = 8;
   }
 
-  // Grand Total Footer Banner
+  // Grand Total Banner
   const grandBasic = Math.round(employees.reduce((s, e) => s + e.total_basic_pay, 0) * 100) / 100;
+  const grandLeave = Math.round(employees.reduce((s, e) => s + e.total_leave_pay, 0) * 100) / 100;
   const grandDed = Math.round(employees.reduce((s, e) => s + e.total_deduction, 0) * 100) / 100;
   const grandTotal = Math.round(employees.reduce((s, e) => s + e.grand_total, 0) * 100) / 100;
 
   const grandRow = ws.addRow([
     `GRAND TOTAL (${employees.length} Employees)`,
     grandBasic,
+    grandLeave,
     grandDed,
     grandTotal,
   ]);
@@ -281,12 +288,13 @@ export async function exportSummaryEmployeeCutoffExcel(
     { key: "hire_date", width: 16 },
     { key: "cutoffs", width: 12 },
     { key: "basic", width: 20 },
+    { key: "leave", width: 20 },
     { key: "ded", width: 28 },
     { key: "total", width: 22 },
   ];
 
   // Title Banner
-  ws.mergeCells("A1:H1");
+  ws.mergeCells("A1:I1");
   const titleCell = ws.getCell("A1");
   titleCell.value = "UNIFIED EMPLOYEE CUTOFF SUMMARY";
   titleCell.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FFFFFFFF" } };
@@ -294,9 +302,9 @@ export async function exportSummaryEmployeeCutoffExcel(
   titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
   ws.getRow(1).height = 32;
 
-  ws.mergeCells("A2:H2");
+  ws.mergeCells("A2:I2");
   const subCell = ws.getCell("A2");
-  subCell.value = `Generated on ${format(new Date(), "MMM dd, yyyy • hh:mm a")}  |  Total Employees: ${employees.length}`;
+  subCell.value = `Generated on ${format(new Date(), "MMM dd, yyyy • hh:mm a")}  |  Total Employees: ${employees.length}  |  Includes Paid Leave & Manual Leave Additions`;
   subCell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF475569" } };
   subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
   subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
@@ -312,6 +320,7 @@ export async function exportSummaryEmployeeCutoffExcel(
     "Date of Hire",
     "Cutoffs",
     "Total Basic Pay",
+    "Leave Pay",
     "Deduction (Late & Undertime)",
     "Total",
   ]);
@@ -336,6 +345,7 @@ export async function exportSummaryEmployeeCutoffExcel(
       formatHireDate(emp.hire_date),
       emp.cutoffs.length,
       Math.round(emp.total_basic_pay * 100) / 100,
+      Math.round(emp.total_leave_pay * 100) / 100,
       Math.round(emp.total_deduction * 100) / 100,
       Math.round(emp.grand_total * 100) / 100,
     ]);
@@ -345,12 +355,14 @@ export async function exportSummaryEmployeeCutoffExcel(
       cell.font = {
         name: "Calibri",
         size: 10,
-        bold: colNumber === 1 || colNumber === 8,
+        bold: colNumber === 1 || colNumber === 9,
         color: {
           argb:
-            colNumber === 7 && emp.total_deduction > 0
+            colNumber === 7 && emp.total_leave_pay > 0
+              ? "FF0284C7"
+              : colNumber === 8 && emp.total_deduction > 0
               ? "FFDC2626"
-              : colNumber === 8
+              : colNumber === 9
               ? "FF047857"
               : "FF0F172A",
         },
@@ -372,6 +384,7 @@ export async function exportSummaryEmployeeCutoffExcel(
 
   // Grand Total Row
   const grandBasic = Math.round(employees.reduce((s, e) => s + e.total_basic_pay, 0) * 100) / 100;
+  const grandLeave = Math.round(employees.reduce((s, e) => s + e.total_leave_pay, 0) * 100) / 100;
   const grandDed = Math.round(employees.reduce((s, e) => s + e.total_deduction, 0) * 100) / 100;
   const grandTotal = Math.round(employees.reduce((s, e) => s + e.grand_total, 0) * 100) / 100;
   const totalCutoffs = employees.reduce((s, e) => s + e.cutoffs.length, 0);
@@ -383,6 +396,7 @@ export async function exportSummaryEmployeeCutoffExcel(
     "",
     totalCutoffs,
     grandBasic,
+    grandLeave,
     grandDed,
     grandTotal,
   ]);
