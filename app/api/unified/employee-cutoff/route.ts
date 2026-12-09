@@ -35,6 +35,45 @@ function isDeletedFlag(val: unknown): boolean {
   return inner === 1 || inner === true || inner === "1" || Number(inner) === 1;
 }
 
+function isLeaveManualText(text: string): boolean {
+  if (!text) return false;
+  return /leave/i.test(text) || /\b(vl|sl|sil|spl)\b/i.test(text);
+}
+
+/**
+ * Extracts leave-related manual addition amounts from payroll_run_employee.breakdown_json.
+ */
+function extractManualLeavePay(breakdownRaw: unknown): number {
+  if (!breakdownRaw) return 0;
+  let obj: Record<string, unknown> | null = null;
+  if (typeof breakdownRaw === "string") {
+    try {
+      obj = JSON.parse(breakdownRaw);
+    } catch {
+      return 0;
+    }
+  } else if (typeof breakdownRaw === "object") {
+    obj = breakdownRaw as Record<string, unknown>;
+  }
+  if (!obj) return 0;
+
+  const earnings = (obj.earnings ?? {}) as Record<string, unknown>;
+  const manualItems = Array.isArray(earnings.manual_addition_items)
+    ? (earnings.manual_addition_items as Record<string, unknown>[])
+    : [];
+
+  let sum = 0;
+  for (const item of manualItems) {
+    const desc = String(item.description ?? item.label ?? item.desc ?? item.code ?? "").trim();
+    const cat = String(item.category ?? "").trim();
+    if (isLeaveManualText(desc) || isLeaveManualText(cat)) {
+      const amt = toNum(item.amount);
+      if (amt > 0) sum += amt;
+    }
+  }
+  return round2(sum);
+}
+
 function formatCutoffLabel(startStr: string, endStr: string, fallback?: string): string {
   try {
     if (startStr && endStr) {
@@ -82,7 +121,7 @@ async function fetchCompanyCutoffs(
     const pathRuns =
       "/items/payroll_run?limit=300&filter[status][_eq]=POSTED&sort=cutoff_start&fields=payroll_run_id,payroll_ref_no,status,cutoff_start,cutoff_end";
     const pathRunEmps =
-      "/items/payroll_run_employee?limit=5000&filter[payroll_run_id][status][_eq]=POSTED&fields=id,payroll_run_id,user_id,cutoff_start,cutoff_end,cutoff_label,basic_pay,late_deduction,undertime_deduction,on_hold";
+      "/items/payroll_run_employee?limit=5000&filter[payroll_run_id][status][_eq]=POSTED&fields=id,payroll_run_id,user_id,cutoff_start,cutoff_end,cutoff_label,basic_pay,leave_amount,late_deduction,undertime_deduction,breakdown_json,on_hold";
 
     const [resUsers, resDepts, resRuns, resRunEmps] = await Promise.all([
       fetch(joinUrl(company.apiBase, pathUsers), { headers, cache: "no-store", signal: controller.signal }),
@@ -174,10 +213,13 @@ async function fetchCompanyCutoffs(
       }
 
       const basicPay = round2(Math.max(0, toNum(re.basic_pay)));
+      const leaveAmount = round2(Math.max(0, toNum(re.leave_amount)));
+      const manualLeavePay = extractManualLeavePay(re.breakdown_json);
+      const leavePay = round2(leaveAmount + manualLeavePay);
       const lateDed = round2(Math.max(0, toNum(re.late_deduction)));
       const utDed = round2(Math.max(0, toNum(re.undertime_deduction)));
       const dedTotal = round2(lateDed + utDed);
-      const netTotal = round2(Math.max(0, basicPay - dedTotal));
+      const netTotal = round2(Math.max(0, basicPay + leavePay - dedTotal));
 
       const item: UnifiedCutoffLineItem = {
         cutoff_key: cKey,
@@ -186,6 +228,9 @@ async function fetchCompanyCutoffs(
         cutoff_end: cEnd,
         run_ref: String(parent?.payroll_ref_no || `RUN-${rid}`),
         basic_pay: basicPay,
+        leave_amount: leaveAmount,
+        manual_leave_pay: manualLeavePay,
+        leave_pay: leavePay,
         late_deduction: lateDed,
         undertime_deduction: utDed,
         deduction_late_ut: dedTotal,
@@ -219,6 +264,7 @@ async function fetchCompanyCutoffs(
       const departmentName = deptId ? deptMap.get(deptId) || "General" : "Unassigned";
 
       const totalBasic = round2(cutoffs.reduce((s, c) => s + c.basic_pay, 0));
+      const totalLeave = round2(cutoffs.reduce((s, c) => s + c.leave_pay, 0));
       const totalLate = round2(cutoffs.reduce((s, c) => s + c.late_deduction, 0));
       const totalUt = round2(cutoffs.reduce((s, c) => s + c.undertime_deduction, 0));
       const totalDed = round2(cutoffs.reduce((s, c) => s + c.deduction_late_ut, 0));
@@ -236,6 +282,7 @@ async function fetchCompanyCutoffs(
         is_inactive: inactive,
         cutoffs,
         total_basic_pay: totalBasic,
+        total_leave_pay: totalLeave,
         total_late_deduction: totalLate,
         total_undertime_deduction: totalUt,
         total_deduction: totalDed,
@@ -355,6 +402,7 @@ export async function GET(req: NextRequest) {
       total_employees: employees.length,
       total_cutoff_rows: employees.reduce((s, e) => s + e.cutoffs.length, 0),
       total_basic_pay: round2(employees.reduce((s, e) => s + e.total_basic_pay, 0)),
+      total_leave_pay: round2(employees.reduce((s, e) => s + e.total_leave_pay, 0)),
       total_deduction: round2(employees.reduce((s, e) => s + e.total_deduction, 0)),
       grand_total: round2(employees.reduce((s, e) => s + e.grand_total, 0)),
     };
