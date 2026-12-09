@@ -21,6 +21,7 @@ import {
   TableProperties,
   Check,
   X,
+  Loader2,
 } from "lucide-react";
 
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -507,6 +508,17 @@ export default function UnifiedEmployeeCutoffModule() {
           </div>
         </Card>
 
+        {/* Live Fetching Banner */}
+        {(loading || refreshing) && (
+          <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-indigo-700 dark:text-indigo-300 flex items-center gap-2.5">
+            <Loader2 className="w-4 h-4 animate-spin shrink-0 text-indigo-600 dark:text-indigo-400" />
+            <span className="font-medium">
+              Fetching employee cutoff records across connected companies
+              {consolidateTransfers ? " & consolidating cross-company transfers" : ""}...
+            </span>
+          </div>
+        )}
+
         {/* Offline warning */}
         {!loading && offlineCompanies.length > 0 && (
           <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2.5">
@@ -570,8 +582,19 @@ export default function UnifiedEmployeeCutoffModule() {
         {/* Content Body */}
         {loading ? (
           <div className="space-y-4">
-            <Skeleton className="h-44 w-full rounded-2xl" />
-            <Skeleton className="h-44 w-full rounded-2xl" />
+            <Card className="p-10 rounded-2xl border-border/70 bg-card/80 flex flex-col items-center justify-center gap-3 text-center">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <div className="space-y-1">
+                <div className="text-sm font-semibold text-foreground">
+                  Loading Unified Employee Cutoff Data...
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  Querying posted payroll runs across all connected companies. Please wait a moment.
+                </div>
+              </div>
+            </Card>
+            <Skeleton className="h-40 w-full rounded-2xl" />
+            <Skeleton className="h-40 w-full rounded-2xl" />
           </div>
         ) : filteredEmployees.length === 0 ? (
           <Card className="p-12 rounded-2xl text-center text-sm text-muted-foreground">

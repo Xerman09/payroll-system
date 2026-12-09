@@ -86,14 +86,47 @@ interface EmployeeIdentity {
   fname: string;
   mname: string;
   lname: string;
+  fullName: string;
+  firstToken: string;
+  middleToken: string;
+}
+
+function buildIdentity(fnameRaw: string, mnameRaw: string, lnameRaw: string): EmployeeIdentity {
+  const fname = normalizeNamePart(fnameRaw);
+  const mname = normalizeNamePart(mnameRaw);
+  const lname = normalizeNamePart(lnameRaw);
+  const fullName = normalizeNamePart(`${fnameRaw} ${mnameRaw} ${lnameRaw}`);
+  const fTokens = fname.split(" ").filter(Boolean);
+  const firstToken = fTokens[0] || "";
+  // If mname is empty but fname has >1 token (e.g. "jerimee ubando" or "jerimee u"), treat trailing token as middle
+  const middleToken = mname || (fTokens.length > 1 ? fTokens[fTokens.length - 1] : "");
+  return { fname, mname, lname, fullName, firstToken, middleToken };
 }
 
 function isSamePerson(a: EmployeeIdentity, b: EmployeeIdentity): boolean {
-  if (!a.fname || !a.lname || !b.fname || !b.lname) return false;
-  if (a.fname !== b.fname || a.lname !== b.lname) return false;
-  // If both have middle names/initials, ensure the first initial doesn't conflict
-  if (a.mname && b.mname && a.mname[0] !== b.mname[0]) return false;
-  return true;
+  if (!a.lname || !b.lname || !a.firstToken || !b.firstToken) return false;
+
+  // 1. Exact full name match
+  if (a.fullName && a.fullName === b.fullName) return true;
+
+  // 2. Last name must match
+  if (a.lname !== b.lname) return false;
+
+  // 3. First name exact match (e.g. "jerimee" === "jerimee")
+  if (a.fname === b.fname) {
+    if (a.mname && b.mname && a.mname[0] !== b.mname[0]) return false;
+    return true;
+  }
+
+  // 4. First word matches (handles "Jerimee Ubando" + "" vs "Jerimee" + "Ubando" or "Jerimee U.")
+  if (a.firstToken === b.firstToken) {
+    if (a.middleToken && b.middleToken && a.middleToken[0] !== b.middleToken[0]) {
+      return false;
+    }
+    return true;
+  }
+
+  return false;
 }
 
 function formatCutoffLabel(startStr: string, endStr: string, fallback?: string): string {
@@ -141,13 +174,13 @@ async function fetchCompanyCutoffs(
     const timeoutId = setTimeout(() => controller.abort(), 12000);
 
     const pathUsers =
-      "/items/user?limit=1500&filter[is_employee][_eq]=1&fields=user_id,user_fname,user_mname,user_lname,user_department,user_dateOfHire,is_deleted";
+      "/items/user?limit=3000&fields=user_id,user_fname,user_mname,user_lname,user_department,user_dateOfHire,is_deleted";
     const pathDepts =
       "/items/department?limit=500&fields=department_id,department_name,is_delete";
     const pathRuns =
-      "/items/payroll_run?limit=300&filter[status][_eq]=POSTED&sort=cutoff_start&fields=payroll_run_id,payroll_ref_no,status,cutoff_start,cutoff_end";
+      `/items/payroll_run?limit=300&filter[status][_eq]=POSTED&filter[cutoff_end][_gte]=${encodeURIComponent(opts.startDate)}&filter[cutoff_start][_lte]=${encodeURIComponent(opts.endDate)}&sort=cutoff_start&fields=payroll_run_id,payroll_ref_no,status,cutoff_start,cutoff_end`;
     const pathRunEmps =
-      "/items/payroll_run_employee?limit=5000&filter[payroll_run_id][status][_eq]=POSTED&fields=id,payroll_run_id,user_id,cutoff_start,cutoff_end,cutoff_label,basic_pay,leave_amount,late_deduction,undertime_deduction,breakdown_json,on_hold";
+      `/items/payroll_run_employee?limit=5000&filter[payroll_run_id][status][_eq]=POSTED&filter[cutoff_end][_gte]=${encodeURIComponent(opts.startDate)}&filter[cutoff_start][_lte]=${encodeURIComponent(opts.endDate)}&fields=id,payroll_run_id,user_id,cutoff_start,cutoff_end,cutoff_label,basic_pay,leave_amount,late_deduction,undertime_deduction,breakdown_json,on_hold`;
 
     const [resUsers, resDepts, resRuns, resRunEmps] = await Promise.all([
       fetch(joinUrl(company.apiBase, pathUsers), { headers, cache: "no-store", signal: controller.signal }),
@@ -296,11 +329,7 @@ async function fetchCompanyCutoffs(
       const grandTotal = round2(cutoffs.reduce((s, c) => s + c.total, 0));
 
       employees.push({
-        identity: {
-          fname: normalizeNamePart(fname),
-          mname: normalizeNamePart(String(u.user_mname || "")),
-          lname: normalizeNamePart(lname),
-        },
+        identity: buildIdentity(fname, String(u.user_mname || ""), lname),
         group: {
           row_key: `${company.id}-${uid}`,
           user_id: uid,
@@ -406,58 +435,86 @@ export async function GET(req: NextRequest) {
 
     const allInternal = results.flatMap((r) => r.employees);
 
-    // Consolidate inactive records from previous companies into active records in the new company
-    const mergedInactiveKeys = new Set<string>();
+    // Consolidate records of the same person across multiple companies (2, 3, or more)
+    // Priority for Primary (current) company:
+    //   1. Active (!is_inactive) beats Inactive
+    //   2. Most recent cutoff_end date wins (handles employees still marked active in an older company)
+    //   3. Most recent hire_date wins as tie-breaker
+    const mergedKeys = new Set<string>();
     if (consolidateTransfers) {
-      const activeList = allInternal.filter((e) => !e.group.is_inactive);
-      const inactiveList = allInternal.filter((e) => e.group.is_inactive);
-
-      for (const inact of inactiveList) {
-        const match = activeList.find(
-          (act) =>
-            act.group.company_id !== inact.group.company_id &&
-            isSamePerson(act.identity, inact.identity)
+      const clusters: InternalEmployeeGroup[][] = [];
+      for (const item of allInternal) {
+        const existingCluster = clusters.find((cl) =>
+          cl.some(
+            (member) =>
+              member.group.company_id !== item.group.company_id &&
+              isSamePerson(member.identity, item.identity)
+          )
         );
-        if (!match) continue;
+        if (existingCluster) {
+          existingCluster.push(item);
+        } else {
+          clusters.push([item]);
+        }
+      }
 
-        // Tag transferred cutoffs with their previous company name
-        const transferredCutoffs: UnifiedCutoffLineItem[] = inact.group.cutoffs.map((c) => ({
-          ...c,
-          source_company_name: inact.group.company_name,
-        }));
+      const latestCutoffOf = (g: UnifiedEmployeeCutoffGroup): string => {
+        if (!g.cutoffs.length) return "";
+        return g.cutoffs[g.cutoffs.length - 1].cutoff_end || g.cutoffs[g.cutoffs.length - 1].cutoff_start || "";
+      };
 
-        const combinedCutoffs = [...match.group.cutoffs, ...transferredCutoffs].sort((a, b) =>
-          a.cutoff_start.localeCompare(b.cutoff_start)
-        );
+      for (const cluster of clusters) {
+        if (cluster.length < 2) continue;
 
-        const prevList = match.group.transferred_from || [];
-        if (!prevList.includes(inact.group.company_name)) {
-          prevList.push(inact.group.company_name);
+        // Sort so index 0 is the Primary (current) company record
+        cluster.sort((a, b) => {
+          if (a.group.is_inactive !== b.group.is_inactive) {
+            return a.group.is_inactive ? 1 : -1;
+          }
+          const latestDiff = latestCutoffOf(b.group).localeCompare(latestCutoffOf(a.group));
+          if (latestDiff !== 0) return latestDiff;
+          return (b.group.hire_date || "").localeCompare(a.group.hire_date || "");
+        });
+
+        const primary = cluster[0];
+        // Only consolidate when the primary record is active (or all are inactive & includeInactive is on)
+        const others = cluster.slice(1);
+        const combinedCutoffs: UnifiedCutoffLineItem[] = [...primary.group.cutoffs];
+        const prevCompanies: string[] = [...(primary.group.transferred_from || [])];
+
+        for (const sec of others) {
+          const taggedCutoffs: UnifiedCutoffLineItem[] = sec.group.cutoffs.map((c) => ({
+            ...c,
+            source_company_name: sec.group.company_name,
+          }));
+          combinedCutoffs.push(...taggedCutoffs);
+          if (!prevCompanies.includes(sec.group.company_name)) {
+            prevCompanies.push(sec.group.company_name);
+          }
+          if (!primary.group.hire_date && sec.group.hire_date) {
+            primary.group.hire_date = sec.group.hire_date;
+          }
+          mergedKeys.add(sec.group.row_key);
         }
 
-        match.group.cutoffs = combinedCutoffs;
-        match.group.transferred_from = prevList;
-        match.group.total_basic_pay = round2(combinedCutoffs.reduce((s, c) => s + c.basic_pay, 0));
-        match.group.total_leave_pay = round2(combinedCutoffs.reduce((s, c) => s + c.leave_pay, 0));
-        match.group.total_late_deduction = round2(combinedCutoffs.reduce((s, c) => s + c.late_deduction, 0));
-        match.group.total_undertime_deduction = round2(
+        combinedCutoffs.sort((a, b) => a.cutoff_start.localeCompare(b.cutoff_start));
+
+        primary.group.cutoffs = combinedCutoffs;
+        primary.group.transferred_from = prevCompanies;
+        primary.group.total_basic_pay = round2(combinedCutoffs.reduce((s, c) => s + c.basic_pay, 0));
+        primary.group.total_leave_pay = round2(combinedCutoffs.reduce((s, c) => s + c.leave_pay, 0));
+        primary.group.total_late_deduction = round2(combinedCutoffs.reduce((s, c) => s + c.late_deduction, 0));
+        primary.group.total_undertime_deduction = round2(
           combinedCutoffs.reduce((s, c) => s + c.undertime_deduction, 0)
         );
-        match.group.total_deduction = round2(combinedCutoffs.reduce((s, c) => s + c.deduction_late_ut, 0));
-        match.group.grand_total = round2(combinedCutoffs.reduce((s, c) => s + c.total, 0));
-
-        // Preserve earliest hire date if current company hire_date is missing
-        if (!match.group.hire_date && inact.group.hire_date) {
-          match.group.hire_date = inact.group.hire_date;
-        }
-
-        mergedInactiveKeys.add(inact.group.row_key);
+        primary.group.total_deduction = round2(combinedCutoffs.reduce((s, c) => s + c.deduction_late_ut, 0));
+        primary.group.grand_total = round2(combinedCutoffs.reduce((s, c) => s + c.total, 0));
       }
     }
 
     // Filter final displayed employees by selected companies and includeInactive flag
     const employees: UnifiedEmployeeCutoffGroup[] = allInternal
-      .filter((e) => !mergedInactiveKeys.has(e.group.row_key))
+      .filter((e) => !mergedKeys.has(e.group.row_key))
       .filter((e) => !selectedCompanyIds || selectedCompanyIds.has(e.group.company_id))
       .filter((e) => includeInactive || !e.group.is_inactive)
       .map((e) => e.group)
