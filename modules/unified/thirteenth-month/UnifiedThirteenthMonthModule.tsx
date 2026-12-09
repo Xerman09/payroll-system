@@ -26,6 +26,11 @@ import { Unified13thStats } from "./components/Unified13thStats";
 import { Unified13thCompanyTable } from "./components/Unified13thCompanyTable";
 import { Unified13thEmployeeTable } from "./components/Unified13thEmployeeTable";
 import { Unified13thEmployeeModal } from "./components/Unified13thEmployeeModal";
+import {
+  export13thMonthExcel,
+  formatCutoffHeaderLabel,
+  type Excel13thRow,
+} from "@/lib/thirteenthMonthExcel";
 import type {
   Company13thSummary,
   Overall13thSummary,
@@ -223,6 +228,44 @@ export default function UnifiedThirteenthMonthModule() {
     a.click();
     URL.revokeObjectURL(url);
     toast.success(`Exported ${filtered.length} consolidated employee rows.`);
+  };
+
+  const handleExportEmployeesExcel = (filtered: Unified13thEmployeeRow[]) => {
+    const list = filtered.length > 0 ? filtered : employees;
+    if (!list.length) {
+      toast.error("No employee records to export.");
+      return;
+    }
+
+    const excelRows: Excel13thRow[] = list.map((e) => ({
+      company: e.company_name,
+      name: e.employee_name,
+      cutoffs: (e.cutoff_breakdown || []).map((c) => ({
+        key: c.cutoff_key,
+        label: formatCutoffHeaderLabel(c.cutoff_start, c.cutoff_end, c.cutoff_key),
+        value: c.amount,
+      })),
+      forecastedMonths: (e.monthly_breakdown || [])
+        .filter((m) => m.is_forecasted)
+        .map((m) => ({
+          key: `FORECAST_${m.month_key}`,
+          label: `${m.month_short} ${m.month_key.slice(0, 4)} (Fixed)`,
+          value: mode === "BASIC" ? m.credited_amount : m.share_13th,
+        })),
+      totalBasis: mode === "BASIC" ? e.total_basic_earned : e.total_days_worked,
+      total13th: e.net_13th_month,
+    }));
+
+    export13thMonthExcel({
+      rows: excelRows,
+      filename: `unified-13th-month-${year}-${mode.toLowerCase()}.xlsx`,
+      sheetName: `Unified 13th ${year}`,
+      includeCompanyColumn: true,
+      basisColumnLabel: mode === "BASIC" ? "Total Basic Earned" : "Total Days",
+      totalColumnLabel: "Total (13th Month Pay)",
+      isCurrencyCutoff: true,
+    });
+    toast.success(`Exported ${list.length} employee rows to Excel (.xlsx).`);
   };
 
   const offlineCompanies = companies.filter((c) => !c.online);
@@ -432,6 +475,7 @@ export default function UnifiedThirteenthMonthModule() {
                     setDetailOpen(true);
                   }}
                   onExportEmployeesCsv={handleExportEmployeesCsv}
+                  onExportEmployeesExcel={handleExportEmployeesExcel}
                 />
               </TabsContent>
             </Tabs>

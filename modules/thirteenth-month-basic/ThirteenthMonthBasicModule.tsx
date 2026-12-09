@@ -28,6 +28,11 @@ import { BasicHeaderCard } from "./components/BasicHeaderCard";
 import { BasicThirteenthMonthTable } from "./components/BasicThirteenthMonthTable";
 import { BasicConfigModal } from "./components/BasicConfigModal";
 import { BasicCalculationDetailModal } from "./components/BasicCalculationDetailModal";
+import {
+  export13thMonthExcel,
+  formatCutoffHeaderLabel,
+  type Excel13thRow,
+} from "@/lib/thirteenthMonthExcel";
 
 const currentYear = new Date().getFullYear();
 const defaultStartDate = `${currentYear}-01-01`;
@@ -308,6 +313,54 @@ export default function ThirteenthMonthBasicModule({
     toast.success("Exported Basic Salary 13th Month CSV.");
   };
 
+  const handleExportExcel = (targetLines: BasicThirteenthMonthLine[]) => {
+    const exportList = targetLines.length > 0 ? targetLines : lines;
+    if (!exportList.length) {
+      toast.error("No records to export.");
+      return;
+    }
+
+    const excelRows: Excel13thRow[] = exportList.map((l) => {
+      const cutoffs = l.cutoff_breakdown.map((c) => {
+        const key =
+          c.cutoff_start && c.cutoff_end
+            ? `${c.cutoff_start}_${c.cutoff_end}`
+            : String(c.cutoff_id);
+        return {
+          key,
+          label: formatCutoffHeaderLabel(c.cutoff_start, c.cutoff_end, c.cutoff_label),
+          value: c.net_basic_earned,
+        };
+      });
+
+      const forecastedMonths = l.monthly_breakdown
+        .filter((m) => m.is_forecasted)
+        .map((m) => ({
+          key: `FORECAST_${m.month_key}`,
+          label: `${m.month_short} ${m.month_key.slice(0, 4)} (Fixed)`,
+          value: m.basic_earned,
+        }));
+
+      return {
+        name: l.employee_name,
+        cutoffs,
+        forecastedMonths,
+        totalBasis: l.total_basic_earned,
+        total13th: l.net_13th_month,
+      };
+    });
+
+    export13thMonthExcel({
+      rows: excelRows,
+      filename: `13th-month-basic-${header.year}.xlsx`,
+      sheetName: `13th Month ${header.year}`,
+      basisColumnLabel: "Total Basic Earned",
+      totalColumnLabel: "Total (13th Month Pay)",
+      isCurrencyCutoff: true,
+    });
+    toast.success("Exported 13th Month Pay Excel (.xlsx).");
+  };
+
   const departmentOptions = (workspace?.departments || [])
     .filter((d) => {
       const del = d.is_delete;
@@ -372,6 +425,7 @@ export default function ThirteenthMonthBasicModule({
               }}
               onToggleHold={handleToggleHold}
               onExportCsv={handleExportCsv}
+              onExportExcel={handleExportExcel}
             />
           </>
         )}

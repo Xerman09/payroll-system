@@ -13,6 +13,13 @@ export interface Unified13thMonthBreakdown {
   cutoffs_count: number;
 }
 
+export interface Unified13thCutoffBreakdown {
+  cutoff_key: string;    // e.g. "2026-01-01_2026-01-15"
+  cutoff_start: string;
+  cutoff_end: string;
+  amount: number;        // Net basic earned (BASIC mode) or share amount (DAYS mode)
+}
+
 export interface Unified13thEmployeeRow {
   row_key: string;         // `${company_id}-${user_id}`
   company_id: string;
@@ -33,6 +40,7 @@ export interface Unified13thEmployeeRow {
   net_13th_month: number;
   payment_method: "BANK" | "CASH";
   is_inactive: boolean;
+  cutoff_breakdown: Unified13thCutoffBreakdown[];
   monthly_breakdown: Unified13thMonthBreakdown[];
 }
 

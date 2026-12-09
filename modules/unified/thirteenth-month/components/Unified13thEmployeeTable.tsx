@@ -14,6 +14,7 @@ import {
   CreditCard,
   Banknote,
   Download,
+  FileSpreadsheet,
 } from "lucide-react";
 import type { Company13thSummary, Unified13thEmployeeRow, Unified13thMode } from "../types";
 
@@ -25,6 +26,7 @@ interface Unified13thEmployeeTableProps {
   onSelectedCompanyChange: (companyId: string) => void;
   onOpenEmployee: (emp: Unified13thEmployeeRow) => void;
   onExportEmployeesCsv: (filtered: Unified13thEmployeeRow[]) => void;
+  onExportEmployeesExcel: (filtered: Unified13thEmployeeRow[]) => void;
 }
 
 function peso(v: number): string {
@@ -39,6 +41,7 @@ export function Unified13thEmployeeTable({
   onSelectedCompanyChange,
   onOpenEmployee,
   onExportEmployeesCsv,
+  onExportEmployeesExcel,
 }: Unified13thEmployeeTableProps) {
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<"ALL" | "BANK" | "CASH">("ALL");
@@ -137,6 +140,16 @@ export function Unified13thEmployeeTable({
               </button>
             ))}
           </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onExportEmployeesExcel(sorted)}
+            className="h-9 rounded-xl text-xs gap-1.5 border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Export Excel ({sorted.length})
+          </Button>
 
           <Button
             variant="outline"

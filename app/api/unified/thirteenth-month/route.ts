@@ -213,6 +213,8 @@ async function fetchCompany13th(
     // Group cutoff rows per user_id
     type UserCutoffAgg = {
       monthKey: string;
+      cutoffStart: string;
+      cutoffEnd: string;
       netBasic: number;
       daysWorked: number;
       monthlyRate: number;
@@ -253,6 +255,8 @@ async function fetchCompany13th(
       const list = userCutoffs.get(uid) || [];
       list.push({
         monthKey: mKey,
+        cutoffStart: cStart,
+        cutoffEnd: cEnd,
         netBasic: round2(netBasic),
         daysWorked: Math.max(0, toNum(re.total_days_worked)),
         monthlyRate: toNum(re.monthly_rate),
@@ -360,6 +364,13 @@ async function fetchCompany13th(
       const tax = taxable > 0 ? round2(taxable * 0.15) : 0;
       const net13th = Math.max(0, round2(computed13th - tax));
 
+      const cutoffBreakdown = cutoffs.map((c) => ({
+        cutoff_key: c.cutoffStart && c.cutoffEnd ? `${c.cutoffStart}_${c.cutoffEnd}` : c.monthKey,
+        cutoff_start: c.cutoffStart,
+        cutoff_end: c.cutoffEnd,
+        amount: opts.mode === "BASIC" ? c.netBasic : round2(c.daysWorked * payPerDay),
+      }));
+
       employees.push({
         row_key: `${company.id}-${uid}`,
         company_id: company.id,
@@ -380,6 +391,7 @@ async function fetchCompany13th(
         net_13th_month: net13th,
         payment_method: w.payment,
         is_inactive: inactive,
+        cutoff_breakdown: cutoffBreakdown,
         monthly_breakdown: monthlyBreakdown,
       });
     }
