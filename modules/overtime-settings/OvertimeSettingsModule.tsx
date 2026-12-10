@@ -153,7 +153,7 @@ export function OvertimeSettingsModule() {
   async function loadSettings() {
     setLoading(true);
     try {
-      const rows: GeneralSettingRow[] = await fetchGeneralSettings();
+      const { rows, seededKeys } = await fetchGeneralSettings();
       const newForm: OvertimeRateFormState = { ...savedForm };
       let latestUpdate: string | null = null;
 
@@ -172,6 +172,12 @@ export function OvertimeSettingsModule() {
       setSavedForm(newForm);
       setForm(newForm);
       setLastUpdated(latestUpdate);
+
+      if (seededKeys.length > 0) {
+        toast.success(
+          `Initialized ${seededKeys.length} missing default setting${seededKeys.length === 1 ? "" : "s"} in general_setting.`
+        );
+      }
     } catch (err: any) {
       toast.error(err.message || "Failed to load settings");
     } finally {
