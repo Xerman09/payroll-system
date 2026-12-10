@@ -284,6 +284,10 @@ function Sidebar() {
                 title: "Leave Report",
                 href: `/unified/leave-report/${userId}`,
               },
+              {
+                title: "Employee Salaries",
+                href: `/unified/employee-salary/${userId}`,
+              },
             ]
           }
         ],
