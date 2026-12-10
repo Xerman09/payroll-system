@@ -280,6 +280,10 @@ function Sidebar() {
                 title: "Benefit Logs",
                 href: `/unified/benefits-logs/${userId}`,
               },
+              {
+                title: "Leave Report",
+                href: `/unified/leave-report/${userId}`,
+              },
             ]
           }
         ],
