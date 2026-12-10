@@ -2,14 +2,20 @@ import type { GeneralSettingRow, OvertimeRateFormState } from "../types";
 
 const BASE_API = "/api/general-settings";
 
-export async function fetchGeneralSettings(): Promise<GeneralSettingRow[]> {
+export async function fetchGeneralSettings(): Promise<{
+  rows: GeneralSettingRow[];
+  seededKeys: string[];
+}> {
   const res = await fetch(BASE_API, { cache: "no-store" });
   if (!res.ok) {
     const err = await res.json().catch(() => null);
     throw new Error(err?.error || "Failed to fetch settings");
   }
   const json = await res.json();
-  return json?.data || [];
+  return {
+    rows: json?.data || [],
+    seededKeys: Array.isArray(json?.seededKeys) ? json.seededKeys : [],
+  };
 }
 
 export async function saveOvertimeSettings(

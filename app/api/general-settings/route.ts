@@ -3,6 +3,21 @@ import { resolveApiConfig, buildForwardHeaders } from "@/lib/api-helper";
 
 export const dynamic = "force-dynamic";
 
+const DEFAULT_PAYROLL_RATE_SETTINGS: ReadonlyArray<{ setting_key: string; setting_value: string }> = [
+  { setting_key: "payroll_overtime_rate", setting_value: "1.25" },
+  { setting_key: "payroll_ot_rate_rest_day", setting_value: "1.69" },
+  { setting_key: "payroll_ot_rate_special_holiday", setting_value: "1.69" },
+  { setting_key: "payroll_ot_rate_special_rest_day", setting_value: "1.95" },
+  { setting_key: "payroll_ot_rate_regular_holiday", setting_value: "2.60" },
+  { setting_key: "payroll_ot_rate_regular_rest_day", setting_value: "3.38" },
+  { setting_key: "payroll_night_diff_rate", setting_value: "0.10" },
+  { setting_key: "payroll_night_diff_start_time", setting_value: "22:00" },
+  { setting_key: "payroll_night_diff_end_time", setting_value: "06:00" },
+  { setting_key: "payroll_ot_minimum_minutes", setting_value: "30" },
+  { setting_key: "payroll_ot_incremental_minutes", setting_value: "30" },
+  { setting_key: "payroll_max_working_hours", setting_value: "12" },
+];
+
 function normalizeBaseUrl(url: string) {
   return String(url || "").replace(/\/+$/, "");
 }
@@ -45,7 +60,67 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(json);
+    // Auto-seed any missing default payroll rate keys (never overwrites existing keys)
+    const shouldSeedDefaults = !prefix || prefix.startsWith("payroll_");
+    const seededKeys: string[] = [];
+
+    if (shouldSeedDefaults && Array.isArray(json?.data)) {
+      const existingRows = json.data as Array<{ setting_key?: string }>;
+      const existingKeys = new Set(
+        existingRows.map((r) => String(r?.setting_key ?? "").trim()).filter(Boolean)
+      );
+
+      const missingDefaults = DEFAULT_PAYROLL_RATE_SETTINGS.filter((item) => {
+        if (prefix && !item.setting_key.startsWith(prefix)) return false;
+        return !existingKeys.has(item.setting_key);
+      });
+
+      if (missingDefaults.length > 0) {
+        const postUrl = buildUrl(config.apiBase, "/items/general_setting");
+        const jsonHeaders = buildForwardHeaders(req, config, { contentType: "application/json" });
+        const nowIso = new Date().toISOString();
+
+        const createdRows = await Promise.all(
+          missingDefaults.map(async (item) => {
+            try {
+              const postRes = await fetch(postUrl, {
+                method: "POST",
+                headers: jsonHeaders,
+                body: JSON.stringify({
+                  setting_key: item.setting_key,
+                  setting_value: item.setting_value,
+                  created_at: nowIso,
+                  updated_at: nowIso,
+                }),
+              });
+              if (!postRes.ok) return null;
+              const postJson = await postRes.json().catch(() => null);
+              seededKeys.push(item.setting_key);
+              return (
+                postJson?.data ?? {
+                  setting_key: item.setting_key,
+                  setting_value: item.setting_value,
+                  created_at: nowIso,
+                  updated_at: nowIso,
+                }
+              );
+            } catch {
+              return null;
+            }
+          })
+        );
+
+        const validCreated = createdRows.filter(Boolean);
+        if (validCreated.length > 0) {
+          json.data = [...json.data, ...validCreated];
+        }
+      }
+    }
+
+    return NextResponse.json({
+      ...json,
+      seededKeys,
+    });
   } catch (err: any) {
     console.error("General Settings GET error:", err);
     return NextResponse.json({ error: err?.message || "Failed to load settings" }, { status: 500 });
