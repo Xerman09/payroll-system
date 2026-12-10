@@ -75,7 +75,7 @@ export async function POST(req: Request) {
 
     if (!user) {
       return NextResponse.json(
-        { status: "error", reason: "USER_NOT_FOUND" },
+        { status: "error", reason: "USER_NOT_FOUND", message: "Account not found. Please check your email address." },
         { status: 401 }
       );
     }
@@ -116,7 +116,7 @@ export async function POST(req: Request) {
 
     if (!isMatch) {
       return NextResponse.json(
-        { status: "password", reason: "PASSWORD_MISMATCH" },
+        { status: "password", reason: "PASSWORD_MISMATCH", message: "Incorrect password. Please try again." },
         { status: 401 }
       );
     }
