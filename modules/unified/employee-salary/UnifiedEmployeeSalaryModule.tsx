@@ -18,6 +18,8 @@ import {
   AlertTriangle,
   UserX,
   X,
+  Check,
+  ChevronDown,
 } from "lucide-react";
 
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -26,6 +28,11 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -84,10 +91,17 @@ export default function UnifiedEmployeeSalaryModule() {
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
-  const [companyFilter, setCompanyFilter] = useState("all");
+  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [showInactive, setShowInactive] = useState(false);
+
+  const toggleCompany = (id: string) => {
+    setSelectedCompanies((prev) =>
+      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id],
+    );
+    setDepartmentFilter("all");
+  };
 
   const fetchData = useCallback(async () => {
     try {
@@ -122,12 +136,12 @@ export default function UnifiedEmployeeSalaryModule() {
   const departments = useMemo(() => {
     const depts = new Set<string>();
     data.forEach((d) => {
-      if (companyFilter !== "all" && d.company_id !== companyFilter) return;
+      if (selectedCompanies.length > 0 && !selectedCompanies.includes(d.company_id)) return;
       if (!showInactive && !d.is_active) return;
       if (d.department_name) depts.add(d.department_name);
     });
     return Array.from(depts).sort();
-  }, [data, companyFilter, showInactive]);
+  }, [data, selectedCompanies, showInactive]);
 
   const offlineCompanies = useMemo(
     () => companyStatuses.filter((c) => !c.ok),
@@ -144,14 +158,15 @@ export default function UnifiedEmployeeSalaryModule() {
         item.company_name.toLowerCase().includes(q) ||
         item.department_name.toLowerCase().includes(q) ||
         item.position.toLowerCase().includes(q);
-      const matchCompany = companyFilter === "all" || item.company_id === companyFilter;
+      const matchCompany =
+        selectedCompanies.length === 0 || selectedCompanies.includes(item.company_id);
       const matchDept = departmentFilter === "all" || item.department_name === departmentFilter;
       const matchPayment =
         paymentFilter === "all" || item.payment_method === paymentFilter;
 
       return matchSearch && matchCompany && matchDept && matchPayment;
     });
-  }, [data, searchTerm, companyFilter, departmentFilter, paymentFilter, showInactive]);
+  }, [data, searchTerm, selectedCompanies, departmentFilter, paymentFilter, showInactive]);
 
   const stats = useMemo(() => {
     let activeCount = 0;
@@ -188,14 +203,14 @@ export default function UnifiedEmployeeSalaryModule() {
 
   const hasActiveFilters =
     searchTerm !== "" ||
-    companyFilter !== "all" ||
+    selectedCompanies.length > 0 ||
     departmentFilter !== "all" ||
     paymentFilter !== "all" ||
     showInactive;
 
   const handleClearFilters = () => {
     setSearchTerm("");
-    setCompanyFilter("all");
+    setSelectedCompanies([]);
     setDepartmentFilter("all");
     setPaymentFilter("all");
     setShowInactive(false);
@@ -229,9 +244,12 @@ export default function UnifiedEmployeeSalaryModule() {
       ws.mergeCells("A2:J2");
       const subCell = ws.getCell("A2");
       const companyLabel =
-        companyFilter === "all"
+        selectedCompanies.length === 0
           ? "All Companies"
-          : companies.find((c) => c.id === companyFilter)?.name || companyFilter;
+          : companies
+              .filter((c) => selectedCompanies.includes(c.id))
+              .map((c) => c.name)
+              .join(", ");
       subCell.value = `Generated: ${format(new Date(), "MMM dd, yyyy h:mm a")}  |  Scope: ${companyLabel}  |  Status: ${showInactive ? "Active & Inactive" : "Active Only"}  |  Employees: ${filteredData.length}`;
       subCell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF475569" } };
       subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
@@ -611,26 +629,89 @@ export default function UnifiedEmployeeSalaryModule() {
                 />
               </div>
 
-              <Select
-                value={companyFilter}
-                onValueChange={(v) => {
-                  setCompanyFilter(v);
-                  setDepartmentFilter("all");
-                }}
-              >
-                <SelectTrigger className="w-full sm:w-[210px]">
-                  <Building2 className="w-4 h-4 mr-2 text-muted-foreground shrink-0" />
-                  <SelectValue placeholder="Company" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Companies</SelectItem>
-                  {companies.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 w-full sm:w-[230px] justify-between font-normal"
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <span className="truncate">
+                        {selectedCompanies.length === 0
+                          ? `All Companies (${companies.length})`
+                          : selectedCompanies.length === 1
+                            ? companies.find((c) => c.id === selectedCompanies[0])?.name ||
+                              "1 Company"
+                            : `${selectedCompanies.length} Companies Selected`}
+                      </span>
+                    </span>
+                    <ChevronDown className="w-4 h-4 opacity-50 shrink-0 ml-2" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[260px] p-2" align="start">
+                  <div className="flex items-center justify-between px-2 py-1.5 border-b mb-1">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Filter Companies
+                    </span>
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => {
+                          setSelectedCompanies(companies.map((c) => c.id));
+                          setDepartmentFilter("all");
+                        }}
+                      >
+                        All
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => {
+                          setSelectedCompanies([]);
+                          setDepartmentFilter("all");
+                        }}
+                      >
+                        Reset
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto space-y-0.5">
+                    {companies.map((c) => {
+                      const isChecked = selectedCompanies.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => toggleCompany(c.id)}
+                          className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-left transition-colors ${
+                            isChecked
+                              ? "bg-primary/10 text-primary font-medium"
+                              : "hover:bg-muted text-foreground"
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                              isChecked
+                                ? "bg-primary border-primary text-primary-foreground"
+                                : "border-muted-foreground/40"
+                            }`}
+                          >
+                            {isChecked && <Check className="w-3 h-3" />}
+                          </span>
+                          <span className="truncate">{c.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </PopoverContent>
+              </Popover>
 
               <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
                 <SelectTrigger className="w-full sm:w-[190px]">
