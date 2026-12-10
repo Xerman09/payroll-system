@@ -140,7 +140,7 @@ export function OvertimeSettingsModule() {
   const [simNightMins, setSimNightMins] = useState<number>(60); // 1 hour Night Diff
 
   // Dialog states for preset confirmations (No browser window.confirm!)
-  const [presetConfirmDialog, setPresetConfirmDialog] = useState<"dole" | "flat" | "lgu" | null>(null);
+  const [presetConfirmDialog, setPresetConfirmDialog] = useState<"dole" | "dole-default" | "flat" | "lgu" | null>(null);
 
   const isDirty = useMemo(() => {
     return JSON.stringify(form) !== JSON.stringify(savedForm);
@@ -210,6 +210,23 @@ export function OvertimeSettingsModule() {
       toast.info("LGU Government Rates loaded. Click 'Save Changes' to apply.");
     }
     setPresetConfirmDialog(null);
+  };
+
+  const handleRestoreDoleDefault = async () => {
+    setPresetConfirmDialog(null);
+    setSaving(true);
+    try {
+      const defaults = { ...DOLE_PRESETS };
+      await saveOvertimeSettings(defaults);
+      setForm(defaults);
+      setSavedForm(defaults);
+      setLastUpdated(new Date().toISOString());
+      toast.success("DOLE Standard default configuration applied and saved!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save DOLE default configuration");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleResetToSaved = () => {
@@ -398,6 +415,18 @@ export function OvertimeSettingsModule() {
 
             {/* Action Bar */}
             <div className="flex flex-wrap items-center gap-2.5 self-stretch md:self-auto justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPresetConfirmDialog("dole-default")}
+                disabled={loading || saving}
+                className="bg-amber-500/15 border-amber-400/40 text-amber-200 hover:bg-amber-500/25 hover:text-white gap-1.5"
+              >
+                <Sparkles className="h-4 w-4 text-amber-300" />
+                Default (DOLE)
+              </Button>
+
               {isDirty && (
                 <Button
                   type="button"
@@ -1664,11 +1693,17 @@ export function OvertimeSettingsModule() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-indigo-500" />
+              {presetConfirmDialog === "dole-default" && "Configure DOLE Standard Defaults?"}
               {presetConfirmDialog === "dole" && "Apply DOLE Statutory Standards?"}
               {presetConfirmDialog === "lgu" && "Apply LGU / Public Sector Standards?"}
               {presetConfirmDialog === "flat" && "Apply 1.0× Flat Overtime Rates?"}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm space-y-2 pt-2">
+              {presetConfirmDialog === "dole-default" && (
+                <p>
+                  This will immediately configure and save all settings in <code>general_setting</code> to the official Philippine DOLE standard: <strong>1.25×</strong> Regular OT, <strong>1.69×</strong> Rest Day / Special Holiday OT, <strong>1.95×</strong> Special + Rest Day OT, <strong>2.60×</strong> Regular Holiday OT, <strong>3.38×</strong> Regular + Rest Day OT, <strong>10%</strong> Night Diff (<strong>10:00 PM – 6:00 AM</strong>), <strong>30m</strong> min/increment, and <strong>12h</strong> daily cap.
+                </p>
+              )}
               {presetConfirmDialog === "dole" && (
                 <p>
                   This will populate the official Philippine DOLE statutory multipliers (<strong>1.25×</strong> for Normal OT, <strong>1.69×</strong> for Rest Day OT, and <strong>2.60×</strong> for Regular Holiday OT), with <strong>10:00 PM &rarr; 06:00 AM Night Window</strong>, and <strong>30-minute incremental brackets</strong>.
@@ -1691,10 +1726,14 @@ export function OvertimeSettingsModule() {
             <AlertDialogAction
               className="bg-indigo-600 hover:bg-indigo-700 text-white"
               onClick={() => {
-                if (presetConfirmDialog) handleApplyPreset(presetConfirmDialog);
+                if (presetConfirmDialog === "dole-default") {
+                  handleRestoreDoleDefault();
+                } else if (presetConfirmDialog) {
+                  handleApplyPreset(presetConfirmDialog);
+                }
               }}
             >
-              Confirm Preset
+              {presetConfirmDialog === "dole-default" ? "Apply & Save DOLE Default" : "Confirm Preset"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
