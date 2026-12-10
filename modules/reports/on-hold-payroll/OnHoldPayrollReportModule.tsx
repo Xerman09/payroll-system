@@ -100,7 +100,7 @@ export default function OnHoldPayrollReportModule() {
       setPasswordDialogOpen(false);
     } catch (e: unknown) {
       console.error(e);
-      toast.error("Error verifying password. Try again.");
+      toast.error(e instanceof Error ? e.message : "Error verifying password. Try again.");
     }
   };
 

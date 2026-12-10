@@ -21,10 +21,12 @@ export function useLogin() {
       const json = await res.json();
 
       if (!res.ok) {
-        if (json.status === "password") {
-          toast.error("Password expired. Please reset your password.");
+        if (json.reason === "PASSWORD_MISMATCH" || json.status === "password") {
+          toast.error(json.message || "Incorrect password. Please try again.");
+        } else if (json.reason === "USER_NOT_FOUND") {
+          toast.error(json.message || "Account not found. Please check your email address.");
         } else {
-          toast.error("Login failed. Please check your credentials.");
+          toast.error(json.message || "Login failed. Please check your credentials.");
         }
         return;
       }

@@ -221,7 +221,7 @@ export function WageModule({ initialTab }: { initialTab?: string } = {}) {
       setModalOpen(true);
     } catch (e) {
       console.error(e);
-      toast.error("Error verifying password. Try again.");
+      toast.error(e instanceof Error ? e.message : "Error verifying password. Try again.");
     }
   };
 

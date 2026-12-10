@@ -206,7 +206,7 @@ function PrivatePayrollRunContent({ showLaborLawModal = true }: { showLaborLawMo
       await loadOrCreateRunAndWorkspace();
     } catch (e: unknown) {
       console.error(e);
-      alert("Error verifying password. Try again.");
+      toast.error(e instanceof Error ? e.message : "Error verifying password. Try again.");
     }
   };
 
