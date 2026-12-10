@@ -41,7 +41,7 @@ type ReportMeta = {
 };
 
 export async function buildPayrollSummaryPdf(args: { data: ReportCompany[]; meta: ReportMeta }) {
-  // ✅ Landscape + Legal (one page only)
+  // ✅ Landscape + Legal (Page 1: Summary, Page 2+: All Companies Department Breakdown)
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "legal" });
   const pageW = doc.internal.pageSize.getWidth();  // ~1008
   const pageH = doc.internal.pageSize.getHeight(); // ~612
@@ -671,8 +671,442 @@ export async function buildPayrollSummaryPdf(args: { data: ReportCompany[]; meta
     drawSection("TOTAL", M + pad + (tW + gap) * 2, "total");
   }
 
-  // Footer (Page 1 of 1)
-  {
+  // ─────────────────────────────────────────────
+  // 3) PAGE 2+: ALL COMPANIES — DEPARTMENT BREAKDOWN
+  //    (Grouped by Company Name with merged left cell + Departments + Total row)
+  // ─────────────────────────────────────────────
+  type CompanyDeptRow = {
+    deptName: string;
+    prevEmp: number;
+    currEmp: number;
+    add: number;
+    rem: number;
+    bankCurrNet: number;
+    cashCurrNet: number;
+    prevNet: number;
+    currNet: number;
+    isTotal?: boolean;
+  };
+
+  type CompanyBlock = {
+    companyName: string;
+    isMain: boolean;
+    totalCurrNet: number;
+    rows: CompanyDeptRow[];
+  };
+
+  const companyBlocks: CompanyBlock[] = [];
+
+  for (const c of args.data || []) {
+    const cCurrEmps = c?.currEmps || [];
+    const cPrevEmps = c?.prevEmps || [];
+    if (cCurrEmps.length === 0 && cPrevEmps.length === 0) continue;
+
+    const cCurrIds = new Set(cCurrEmps.map((e: ReportEmployee) => e.user_id));
+    const cPrevIds = new Set(cPrevEmps.map((e: ReportEmployee) => e.user_id));
+
+    const deptNames = Array.from(
+      new Set([
+        ...cCurrEmps.map((e: ReportEmployee) => safeStr(e.department_name_snapshot || e.department_name, "Unknown")),
+        ...cPrevEmps.map((e: ReportEmployee) => safeStr(e.department_name_snapshot || e.department_name, "Unknown")),
+      ]),
+    ).sort((a, b) => a.localeCompare(b));
+
+    const rows: CompanyDeptRow[] = [];
+    const compTot: CompanyDeptRow = {
+      deptName: "Total",
+      prevEmp: 0,
+      currEmp: 0,
+      add: 0,
+      rem: 0,
+      bankCurrNet: 0,
+      cashCurrNet: 0,
+      prevNet: 0,
+      currNet: 0,
+      isTotal: true,
+    };
+
+    for (const dName of deptNames) {
+      const cIn = cCurrEmps.filter(
+        (e: ReportEmployee) => safeStr(e.department_name_snapshot || e.department_name, "Unknown") === dName,
+      );
+      const pIn = cPrevEmps.filter(
+        (e: ReportEmployee) => safeStr(e.department_name_snapshot || e.department_name, "Unknown") === dName,
+      );
+
+      let prevEmp = 0;
+      let currEmp = 0;
+      let add = 0;
+      let rem = 0;
+      let bankCurrNet = 0;
+      let cashCurrNet = 0;
+      let prevNet = 0;
+      let currNet = 0;
+
+      for (const e of cIn) {
+        const net = Number(e.net_pay || 0);
+        const isCard = Number(e.is_card) === 1;
+        currEmp++;
+        currNet += net;
+        if (isCard) bankCurrNet += net;
+        else cashCurrNet += net;
+        if (!cPrevIds.has(e.user_id)) add++;
+      }
+
+      for (const e of pIn) {
+        const net = Number(e.net_pay || 0);
+        prevEmp++;
+        prevNet += net;
+        if (!cCurrIds.has(e.user_id)) rem++;
+      }
+
+      rows.push({
+        deptName: dName,
+        prevEmp,
+        currEmp,
+        add,
+        rem,
+        bankCurrNet,
+        cashCurrNet,
+        prevNet,
+        currNet,
+      });
+
+      compTot.prevEmp += prevEmp;
+      compTot.currEmp += currEmp;
+      compTot.add += add;
+      compTot.rem += rem;
+      compTot.bankCurrNet += bankCurrNet;
+      compTot.cashCurrNet += cashCurrNet;
+      compTot.prevNet += prevNet;
+      compTot.currNet += currNet;
+    }
+
+    rows.push(compTot);
+
+    companyBlocks.push({
+      companyName: safeStr(c?.companyName, "—"),
+      isMain: Boolean(c?.isMain),
+      totalCurrNet: compTot.currNet,
+      rows,
+    });
+  }
+
+  // Sort companies: main company first, then by current net descending
+  companyBlocks.sort((a, b) => {
+    if (a.isMain !== b.isMain) return a.isMain ? -1 : 1;
+    return Math.abs(b.totalCurrNet) - Math.abs(a.totalCurrNet);
+  });
+
+  // Always add the separate Company & Department Breakdown page
+  doc.addPage("legal", "landscape");
+
+  const p2Cols: Col[] = [
+    { key: "company", label: "Company Name", w: 165, align: "center" },
+    { key: "dept", label: "Department", w: 175, align: "left" },
+    { key: "pEmp", label: "Prev Emp", w: 50, align: "right" },
+    { key: "cEmp", label: "Curr Emp", w: 50, align: "right" },
+    { key: "add", label: "+", w: 28, align: "right" },
+    { key: "rem", label: "-", w: 28, align: "right" },
+    { key: "bank", label: "Bank Net", w: 114, align: "right" },
+    { key: "cash", label: "Cash Net", w: 114, align: "right" },
+    { key: "pNet", label: "Prev Net", w: 114, align: "right" },
+    { key: "cNet", label: "Curr Net", w: innerW - (165 + 175 + 50 + 50 + 28 + 28 + 114 + 114 + 114), align: "right" },
+  ];
+
+  const P2_HEADER_H = 48;
+  const P2_TABLE_HEADER_H = 20;
+  const P2_ROW_H = 16;
+  const P2_BOTTOM_LIMIT = pageH - M - footerH - 6;
+
+  const drawPage2Header = (isContinuation = false) => {
+    setFill(BLUE_800);
+    doc.rect(0, 0, pageW, P2_HEADER_H, "F");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    setText(WHITE);
+    doc.text(
+      isContinuation
+        ? "Company & Department Breakdown (Continued)"
+        : "Company & Department Breakdown",
+      M,
+      22,
+    );
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    setText(WHITE);
+    doc.text(`All Companies • Cutoff: ${cutoffLabel}`, M, 37);
+    doc.text(`Created: ${createdAt}`, pageW - M, 37, { align: "right" });
+
+    setDraw(GRAY_300);
+    doc.setLineWidth(1);
+    doc.line(M, P2_HEADER_H, pageW - M, P2_HEADER_H);
+
+    const tableTop = P2_HEADER_H + 12;
+
+    // Table header bar
+    setFill(BLUE_900);
+    doc.rect(M, tableTop, innerW, P2_TABLE_HEADER_H, "F");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    setText(WHITE);
+
+    let cx = M;
+    for (const col of p2Cols) {
+      const tx =
+        col.align === "right"
+          ? cx + col.w - 6
+          : col.align === "center"
+            ? cx + col.w / 2
+            : cx + 6;
+      doc.text(col.label, tx, tableTop + 13, {
+        align: col.align === "right" ? "right" : col.align === "center" ? "center" : "left",
+      });
+      cx += col.w;
+    }
+
+    // Outer border for header
+    setDraw(GRAY_300);
+    doc.setLineWidth(0.75);
+    doc.rect(M, tableTop, innerW, P2_TABLE_HEADER_H, "S");
+
+    return tableTop + P2_TABLE_HEADER_H;
+  };
+
+  const drawMergedCompanyCell = (label: string, topY: number, blockH: number) => {
+    const colW = p2Cols[0].w;
+    setFill(WHITE);
+    doc.rect(M, topY, colW, blockH, "F");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    setText(SLATE_900);
+
+    const lines = doc.splitTextToSize(label, colW - 14) as string[];
+    const lineH = 10.5;
+    const totalTextH = lines.length * lineH;
+    const startTextY = topY + (blockH - totalTextH) / 2 + 8;
+
+    lines.forEach((line, idx) => {
+      doc.text(line, M + colW / 2, startTextY + idx * lineH, { align: "center" });
+    });
+
+    // Cell border around merged company cell
+    setDraw(GRAY_300);
+    doc.setLineWidth(0.75);
+    doc.rect(M, topY, colW, blockH, "S");
+  };
+
+  let curY = drawPage2Header(false);
+
+  if (companyBlocks.length === 0) {
+    setFill(WHITE);
+    setDraw(GRAY_200);
+    doc.rect(M, curY, innerW, 28, "FD");
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    setText(SLATE_600);
+    doc.text("No company department payroll records found for this cutoff.", M + innerW / 2, curY + 17, {
+      align: "center",
+    });
+  } else {
+    const grandTotal = {
+      prevEmp: 0,
+      currEmp: 0,
+      add: 0,
+      rem: 0,
+      bankCurrNet: 0,
+      cashCurrNet: 0,
+      prevNet: 0,
+      currNet: 0,
+    };
+
+    const companyColW = p2Cols[0].w;
+    const rightStartX = M + companyColW;
+    const rightWidth = innerW - companyColW;
+
+    for (const block of companyBlocks) {
+      const compTotRow = block.rows[block.rows.length - 1];
+      if (compTotRow) {
+        grandTotal.prevEmp += compTotRow.prevEmp;
+        grandTotal.currEmp += compTotRow.currEmp;
+        grandTotal.add += compTotRow.add;
+        grandTotal.rem += compTotRow.rem;
+        grandTotal.bankCurrNet += compTotRow.bankCurrNet;
+        grandTotal.cashCurrNet += compTotRow.cashCurrNet;
+        grandTotal.prevNet += compTotRow.prevNet;
+        grandTotal.currNet += compTotRow.currNet;
+      }
+
+      const fullBlockH = block.rows.length * P2_ROW_H;
+      const maxSinglePageH = P2_BOTTOM_LIMIT - (P2_HEADER_H + 12 + P2_TABLE_HEADER_H);
+
+      // Keep the entire company block together on a new page if it won't fit here (and fits on a fresh page)
+      if (curY + fullBlockH > P2_BOTTOM_LIMIT && fullBlockH <= maxSinglePageH) {
+        doc.addPage("legal", "landscape");
+        curY = drawPage2Header(true);
+      }
+
+      let rowIdx = 0;
+      let chunkStartY = curY;
+      let isContinuedBlock = false;
+
+      while (rowIdx < block.rows.length) {
+        if (curY + P2_ROW_H > P2_BOTTOM_LIMIT) {
+          // Close merged cell for rows drawn so far on this page
+          const drawnH = curY - chunkStartY;
+          if (drawnH > 0) {
+            drawMergedCompanyCell(
+              isContinuedBlock ? `${block.companyName} (cont.)` : block.companyName,
+              chunkStartY,
+              drawnH,
+            );
+          }
+          doc.addPage("legal", "landscape");
+          curY = drawPage2Header(true);
+          chunkStartY = curY;
+          isContinuedBlock = true;
+        }
+
+        const r = block.rows[rowIdx];
+        const isTotalRow = Boolean(r.isTotal);
+
+        // Background for right-side cells
+        if (isTotalRow) {
+          setFill(BLUE_50);
+          doc.rect(rightStartX, curY, rightWidth, P2_ROW_H, "F");
+        } else if (rowIdx % 2 === 1) {
+          setFill(ROW_ZEBRA);
+          doc.rect(rightStartX, curY, rightWidth, P2_ROW_H, "F");
+        } else {
+          setFill(WHITE);
+          doc.rect(rightStartX, curY, rightWidth, P2_ROW_H, "F");
+        }
+
+        doc.setFont("helvetica", isTotalRow ? "bold" : "normal");
+        doc.setFontSize(isTotalRow ? 8 : 7.5);
+        setText(isTotalRow ? BLUE_900 : SLATE_900);
+
+        const rowValues: Record<string, string> = {
+          dept: isTotalRow ? "Total" : ellipsize(r.deptName, p2Cols[1].w - 12),
+          pEmp: fmtInt(r.prevEmp),
+          cEmp: fmtInt(r.currEmp),
+          add: dashIfZero(r.add),
+          rem: dashIfZero(r.rem),
+          bank: fmtMoney(r.bankCurrNet),
+          cash: fmtMoney(r.cashCurrNet),
+          pNet: fmtMoney(r.prevNet),
+          cNet: fmtMoney(r.currNet),
+        };
+
+        let cx = rightStartX;
+        for (let ci = 1; ci < p2Cols.length; ci++) {
+          const col = p2Cols[ci];
+          const val = rowValues[col.key] ?? "—";
+          const tx =
+            col.align === "right"
+              ? cx + col.w - 6
+              : col.align === "center"
+                ? cx + col.w / 2
+                : cx + 6;
+          doc.text(val, tx, curY + 11, {
+            align: col.align === "right" ? "right" : col.align === "center" ? "center" : "left",
+          });
+
+          // Vertical cell divider
+          setDraw(GRAY_200);
+          doc.setLineWidth(0.5);
+          doc.line(cx, curY, cx, curY + P2_ROW_H);
+
+          cx += col.w;
+        }
+
+        // Row bottom border
+        setDraw(isTotalRow ? GRAY_300 : GRAY_200);
+        doc.setLineWidth(isTotalRow ? 0.8 : 0.5);
+        doc.line(rightStartX, curY + P2_ROW_H, M + innerW, curY + P2_ROW_H);
+
+        // Right outer border
+        setDraw(GRAY_300);
+        doc.setLineWidth(0.75);
+        doc.line(M + innerW, curY, M + innerW, curY + P2_ROW_H);
+
+        curY += P2_ROW_H;
+        rowIdx++;
+      }
+
+      // Draw merged Company Name cell for the completed (or final) chunk of this company
+      const drawnH = curY - chunkStartY;
+      if (drawnH > 0) {
+        drawMergedCompanyCell(
+          isContinuedBlock ? `${block.companyName} (cont.)` : block.companyName,
+          chunkStartY,
+          drawnH,
+        );
+      }
+
+      // Stronger divider between company blocks
+      setDraw(GRAY_300);
+      doc.setLineWidth(1);
+      doc.line(M, curY, M + innerW, curY);
+    }
+
+    // Grand Total row across all companies
+    const GRAND_H = 20;
+    if (curY + GRAND_H > P2_BOTTOM_LIMIT) {
+      doc.addPage("legal", "landscape");
+      curY = drawPage2Header(true);
+    }
+
+    setFill(BLUE_800);
+    doc.rect(M, curY, innerW, GRAND_H, "F");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    setText(WHITE);
+
+    const grandValues: Record<string, string> = {
+      company: "GRAND TOTAL",
+      dept: `${companyBlocks.length} ${companyBlocks.length === 1 ? "Company" : "Companies"}`,
+      pEmp: fmtInt(grandTotal.prevEmp),
+      cEmp: fmtInt(grandTotal.currEmp),
+      add: dashIfZero(grandTotal.add),
+      rem: dashIfZero(grandTotal.rem),
+      bank: fmtMoney(grandTotal.bankCurrNet),
+      cash: fmtMoney(grandTotal.cashCurrNet),
+      pNet: fmtMoney(grandTotal.prevNet),
+      cNet: fmtMoney(grandTotal.currNet),
+    };
+
+    let gx = M;
+    for (const col of p2Cols) {
+      const val = grandValues[col.key] ?? "";
+      const tx =
+        col.align === "right"
+          ? gx + col.w - 6
+          : col.align === "center"
+            ? gx + col.w / 2
+            : gx + 6;
+      doc.text(val, tx, curY + 13, {
+        align: col.align === "right" ? "right" : col.align === "center" ? "center" : "left",
+      });
+      gx += col.w;
+    }
+
+    setDraw(BLUE_900);
+    doc.setLineWidth(0.75);
+    doc.rect(M, curY, innerW, GRAND_H, "S");
+  }
+
+  // ─────────────────────────────────────────────
+  // 4) FOOTER (Dynamic Page X of Y on all pages)
+  // ─────────────────────────────────────────────
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
     const fy = pageH - M + 8;
     setDraw(GRAY_200);
     doc.setLineWidth(1);
@@ -681,8 +1115,12 @@ export async function buildPayrollSummaryPdf(args: { data: ReportCompany[]; meta
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     setText(SLATE_600);
-    doc.text(`${reportCompany} • Payroll Summary`, M, fy);
-    doc.text("Page 1 of 1", pageW - M, fy, { align: "right" });
+    const footerLabel =
+      p === 1
+        ? `${reportCompany} • Payroll Summary`
+        : `${reportCompany} • Payroll Summary — Company & Department Breakdown`;
+    doc.text(footerLabel, M, fy);
+    doc.text(`Page ${p} of ${totalPages}`, pageW - M, fy, { align: "right" });
   }
 
   return doc;
