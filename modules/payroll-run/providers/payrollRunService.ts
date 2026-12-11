@@ -1178,7 +1178,7 @@ export async function loadWorkspace(args: {
 
   // Fetch dynamic overtime and night differential multipliers from general_setting
   let overtimeRates: OvertimeRateSettings = {
-    normalOt: 1.0,
+    normalOt: 1.25,
     restDayOt: 1.69,
     specialHolidayOt: 1.69,
     specialRestDayOt: 1.95,
@@ -1212,7 +1212,7 @@ export async function loadWorkspace(args: {
       }
 
       overtimeRates = {
-        normalOt: sMap.get("payroll_overtime_rate") ?? 1.0,
+        normalOt: sMap.get("payroll_overtime_rate") ?? 1.25,
         restDayOt: sMap.get("payroll_ot_rate_rest_day") ?? 1.69,
         specialHolidayOt: sMap.get("payroll_ot_rate_special_holiday") ?? 1.69,
         specialRestDayOt: sMap.get("payroll_ot_rate_special_rest_day") ?? 1.95,

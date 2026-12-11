@@ -269,7 +269,7 @@ function getDayMultipliers(args: {
 }): { baseMult: number; otMult: number; bucket: "NORMAL" | "REST" | "HOLIDAY" } {
   const { isRestDay, holiday, rates } = args;
 
-  const normalOt = rates?.normalOt ?? 1.0;
+  const normalOt = rates?.normalOt ?? 1.25;
   const restDayOt = rates?.restDayOt ?? 1.69;
   const specialHolidayOt = rates?.specialHolidayOt ?? 1.69;
   const specialRestDayOt = rates?.specialRestDayOt ?? 1.95;
