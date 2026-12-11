@@ -379,7 +379,7 @@ export function OvertimeSettingsModule() {
   return (
     <DashboardLayout>
       <div className="flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6 pb-20 px-4 sm:px-6">
-        
+
         {/* Sleek Top Banner & Header */}
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 sm:p-8 shadow-xl border border-indigo-900/40">
           <div className="absolute right-0 top-0 -mt-8 -mr-8 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -649,10 +649,10 @@ export function OvertimeSettingsModule() {
           {/* TAB 1: Rate Configuration */}
           <TabsContent value="rates" className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              
+
               {/* Left Column: Form Inputs */}
               <div className="lg:col-span-2 space-y-6">
-                
+
                 {/* Overtime Minimum & Incremental Counting Rules */}
                 <Card className="border-border/60 shadow-sm overflow-hidden border-cyan-500/30 bg-gradient-to-r from-cyan-500/5 via-card to-card">
                   <CardHeader className="bg-muted/30 border-b pb-4">
@@ -680,7 +680,7 @@ export function OvertimeSettingsModule() {
                         <p className="text-xs text-muted-foreground leading-relaxed">
                           Max total work hours (regular + OT) credited per day. Excess time is capped. <strong>0 = No limit</strong>.
                         </p>
-                        
+
                         <div className="flex items-center gap-2 pt-1">
                           <Button
                             type="button"
@@ -750,7 +750,7 @@ export function OvertimeSettingsModule() {
                         <p className="text-xs text-muted-foreground leading-relaxed">
                           Overtime below this threshold is treated as <strong>0 minutes</strong>. (e.g., 30 mins means working 25 mins yields 0 OT).
                         </p>
-                        
+
                         <div className="flex items-center gap-2 pt-1">
                           <Button
                             type="button"
@@ -819,7 +819,7 @@ export function OvertimeSettingsModule() {
                         <p className="text-xs text-muted-foreground leading-relaxed">
                           Overtime is counted in completed multiples of this block (e.g. <strong>every 30 minutes</strong>). 45 mins rounds to 30 mins.
                         </p>
-                        
+
                         <div className="flex items-center gap-2 pt-1">
                           <Button
                             type="button"
@@ -892,7 +892,7 @@ export function OvertimeSettingsModule() {
                   </CardHeader>
                   <CardContent className="p-6 space-y-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                      
+
                       {/* Regular Workday OT */}
                       <div className="space-y-3 p-4 rounded-xl border border-border/70 bg-card hover:border-indigo-400/40 transition-colors">
                         <div className="flex items-center justify-between">
@@ -906,7 +906,7 @@ export function OvertimeSettingsModule() {
                         <p className="text-xs text-muted-foreground leading-relaxed">
                           Applied to overtime minutes after 8 regular work hours on a standard scheduled day.
                         </p>
-                        
+
                         <div className="flex items-center gap-2 pt-1">
                           <Button
                             type="button"
@@ -964,7 +964,7 @@ export function OvertimeSettingsModule() {
                         <p className="text-xs text-muted-foreground leading-relaxed">
                           Applied to hours worked beyond 8 hours during an employee’s designated rest day.
                         </p>
-                        
+
                         <div className="flex items-center gap-2 pt-1">
                           <Button
                             type="button"
@@ -1236,7 +1236,7 @@ export function OvertimeSettingsModule() {
                         <p className="text-xs text-muted-foreground">
                           Expressed as decimal (e.g. 0.10 = 10% premium on employee’s hourly rate).
                         </p>
-                        
+
                         <div className="flex items-center gap-2 pt-1">
                           <Button
                             type="button"
@@ -1372,7 +1372,7 @@ export function OvertimeSettingsModule() {
 
               {/* Right Column: Engine Rules & Audit Guide */}
               <div className="space-y-6">
-                
+
                 {/* Computation Engine Formula Card */}
                 <Card className="border-border/60 shadow-sm bg-gradient-to-br from-indigo-500/5 via-card to-card">
                   <CardHeader className="pb-3">
@@ -1385,7 +1385,7 @@ export function OvertimeSettingsModule() {
                     <p>
                       The payroll engine parses attendance and rounds overtime minutes prior to rate calculation:
                     </p>
-                    
+
                     <div className="p-3 bg-muted/50 rounded-lg border font-mono text-[11px] space-y-1.5 text-foreground">
                       <div className="text-muted-foreground font-sans text-[10px] uppercase font-semibold">1. Limits &amp; Eligibility:</div>
                       <div>Daily Limit: {form.payroll_max_working_hours === "0" || !form.payroll_max_working_hours ? "No Limit (Unlimited)" : `Max ${form.payroll_max_working_hours} hours total/day`}</div>
@@ -1517,7 +1517,7 @@ export function OvertimeSettingsModule() {
                 </div>
               </CardHeader>
               <CardContent className="p-6 space-y-6">
-                
+
                 {/* Simulator Base Conversion Badges with Rounding Verification */}
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-muted/40 border">
                   <div>
@@ -1623,7 +1623,7 @@ export function OvertimeSettingsModule() {
               </CardHeader>
               <CardContent className="p-6 space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  
+
                   <div className="space-y-2 p-4 rounded-xl border bg-muted/20">
                     <h3 className="font-semibold text-sm flex items-center gap-2 text-foreground">
                       <Clock className="h-4 w-4 text-blue-500" />
