@@ -29,6 +29,7 @@ type ResourceKey =
   | "payroll_run_access_log"
   | "benefit_logs"
   | "leave_request"
+  | "general_setting"
   ;
 
 const ALLOWED: Record<ResourceKey, true> = {
@@ -56,6 +57,7 @@ const ALLOWED: Record<ResourceKey, true> = {
   payroll_run_access_log: true,
   benefit_logs: true,
   leave_request: true,
+  general_setting: true,
 };
 
 
