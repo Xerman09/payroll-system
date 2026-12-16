@@ -114,7 +114,7 @@ export default function EnterprisePortal() {
 
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-2xl relative overflow-hidden">
-               <Image src="/images/vtc-logo.jpg" alt="VTC" fill className="object-cover" />
+               <Image src="/images/vtc-logo.jpg" alt="VTC" fill sizes="40px" className="object-cover" />
             </div>
             <span className="text-xl font-black italic tracking-tighter">VTC</span>
           </div>
