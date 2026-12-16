@@ -10,12 +10,18 @@ const DEFAULT_PAYROLL_RATE_SETTINGS: ReadonlyArray<{ setting_key: string; settin
   { setting_key: "payroll_ot_rate_special_rest_day", setting_value: "1.95" },
   { setting_key: "payroll_ot_rate_regular_holiday", setting_value: "2.60" },
   { setting_key: "payroll_ot_rate_regular_rest_day", setting_value: "3.38" },
+  { setting_key: "payroll_base_rate_rest_day", setting_value: "1.30" },
+  { setting_key: "payroll_base_rate_special_holiday", setting_value: "1.30" },
+  { setting_key: "payroll_base_rate_special_rest_day", setting_value: "1.50" },
+  { setting_key: "payroll_base_rate_regular_holiday", setting_value: "2.00" },
+  { setting_key: "payroll_base_rate_regular_rest_day", setting_value: "2.60" },
   { setting_key: "payroll_night_diff_rate", setting_value: "0.10" },
   { setting_key: "payroll_night_diff_start_time", setting_value: "22:00" },
   { setting_key: "payroll_night_diff_end_time", setting_value: "06:00" },
   { setting_key: "payroll_ot_minimum_minutes", setting_value: "30" },
   { setting_key: "payroll_ot_incremental_minutes", setting_value: "30" },
   { setting_key: "payroll_max_working_hours", setting_value: "12" },
+  { setting_key: "payroll_variance_threshold_pct", setting_value: "10" },
 ];
 
 function normalizeBaseUrl(url: string) {

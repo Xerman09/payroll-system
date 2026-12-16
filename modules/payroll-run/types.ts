@@ -15,12 +15,18 @@ export type OvertimeRateSettings = {
   specialRestDayOt?: number;
   regularHolidayOt?: number;
   regularRestDayOt?: number;
+  restDayBase?: number;
+  specialHolidayBase?: number;
+  specialRestDayBase?: number;
+  regularHolidayBase?: number;
+  regularRestDayBase?: number;
   nightDiffRate?: number;
   nightDiffStartTime?: string;
   nightDiffEndTime?: string;
   minimumOtMinutes?: number;
   incrementalOtMinutes?: number;
   maxWorkingHours?: number;
+  varianceThresholdPct?: number;
 };
 
 export type ManualEntryType = "EARNING" | "DEDUCTION";

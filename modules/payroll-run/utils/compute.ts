@@ -247,12 +247,18 @@ export type OvertimeRateSettings = {
   specialRestDayOt?: number;
   regularHolidayOt?: number;
   regularRestDayOt?: number;
+  restDayBase?: number;
+  specialHolidayBase?: number;
+  specialRestDayBase?: number;
+  regularHolidayBase?: number;
+  regularRestDayBase?: number;
   nightDiffRate?: number;
   nightDiffStartTime?: string;
   nightDiffEndTime?: string;
   minimumOtMinutes?: number;
   incrementalOtMinutes?: number;
   maxWorkingHours?: number;
+  varianceThresholdPct?: number;
 };
 
 /**
@@ -276,13 +282,19 @@ function getDayMultipliers(args: {
   const regularHolidayOt = rates?.regularHolidayOt ?? 2.60;
   const regularRestDayOt = rates?.regularRestDayOt ?? 3.38;
 
-  if (isRestDay && holiday === "SPECIAL") return { baseMult: 1.5, otMult: specialRestDayOt, bucket: "HOLIDAY" };
-  if (isRestDay && holiday === "REGULAR") return { baseMult: 2.6, otMult: regularRestDayOt, bucket: "HOLIDAY" };
+  const restDayBase = rates?.restDayBase ?? 1.30;
+  const specialHolidayBase = rates?.specialHolidayBase ?? 1.30;
+  const specialRestDayBase = rates?.specialRestDayBase ?? 1.50;
+  const regularHolidayBase = rates?.regularHolidayBase ?? 2.00;
+  const regularRestDayBase = rates?.regularRestDayBase ?? 2.60;
 
-  if (!isRestDay && holiday === "SPECIAL") return { baseMult: 1.3, otMult: specialHolidayOt, bucket: "HOLIDAY" };
-  if (!isRestDay && holiday === "REGULAR") return { baseMult: 2.0, otMult: regularHolidayOt, bucket: "HOLIDAY" };
+  if (isRestDay && holiday === "SPECIAL") return { baseMult: specialRestDayBase, otMult: specialRestDayOt, bucket: "HOLIDAY" };
+  if (isRestDay && holiday === "REGULAR") return { baseMult: regularRestDayBase, otMult: regularRestDayOt, bucket: "HOLIDAY" };
 
-  if (isRestDay && holiday === "NONE") return { baseMult: 1.3, otMult: restDayOt, bucket: "REST" };
+  if (!isRestDay && holiday === "SPECIAL") return { baseMult: specialHolidayBase, otMult: specialHolidayOt, bucket: "HOLIDAY" };
+  if (!isRestDay && holiday === "REGULAR") return { baseMult: regularHolidayBase, otMult: regularHolidayOt, bucket: "HOLIDAY" };
+
+  if (isRestDay && holiday === "NONE") return { baseMult: restDayBase, otMult: restDayOt, bucket: "REST" };
 
   return { baseMult: 1.0, otMult: normalOt, bucket: "NORMAL" };
 }
@@ -1619,7 +1631,8 @@ export function computeEmployeeLine(args: ComputeArgs): PayrollComputedLine {
   const prev = n(args.previousNetPay);
   const varianceAmountUI = round2(netPay - prev);
   const variancePct = prev > 0 ? round2(((netPay - prev) / prev) * 100) : null;
-  const varianceFlag = prev > 0 && Math.abs(n(variancePct)) >= 10;
+  const varianceThreshold = n(args.overtimeRates?.varianceThresholdPct ?? 10);
+  const varianceFlag = prev > 0 && Math.abs(n(variancePct)) >= varianceThreshold;
 
   const daysWorked = new Set(att.filter((x) => n(x.work_minutes) > 0).map((x) => x.date_schedule)).size;
   const totalEarnings = round2(basicPay + otAmount + holidayPay + restDayAmount + nightDiffAmount + allowance + retroPay + manualAdds + leaveAmount);
