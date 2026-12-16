@@ -19,6 +19,8 @@ import {
   X,
   Loader2,
   Building2,
+  Eye,
+  Paperclip,
 } from "lucide-react";
 import { toast } from "sonner";
 import type {
@@ -97,6 +99,14 @@ function TimeComparison({
   );
 }
 
+function isImageFile(filename: string): boolean {
+  return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(filename);
+}
+
+function isPdfFile(filename: string): boolean {
+  return /\.pdf$/i.test(filename);
+}
+
 export function ChangeRequestReviewDialog({
   open,
   onOpenChange,
@@ -105,9 +115,15 @@ export function ChangeRequestReviewDialog({
 }: Props) {
   const [remarks, setRemarks] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<{
+    id: string;
+    url: string;
+    filename: string;
+  } | null>(null);
 
   useEffect(() => {
     setRemarks(request?.remarks ?? "");
+    setPreviewAttachment(null);
   }, [request]);
 
   if (!request) return null;
@@ -135,6 +151,7 @@ export function ChangeRequestReviewDialog({
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl p-0 overflow-hidden border shadow-2xl">
         <DialogHeader className="p-6 pb-0">
@@ -256,18 +273,23 @@ export function ChangeRequestReviewDialog({
                       const fileUrl = `/api/assets/${encodeURIComponent(fileData.id)}`;
 
                       return (
-                        <a
+                        <button
                           key={file.id}
-                          href={fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-2 p-3 bg-muted/30 hover:bg-primary/5 hover:border-primary/30 border border-border/50 rounded-xl transition-all group"
+                          type="button"
+                          onClick={() =>
+                            setPreviewAttachment({
+                              id: fileData.id,
+                              url: fileUrl,
+                              filename: fileData.filename_download,
+                            })
+                          }
+                          className="flex items-center gap-2 p-3 bg-muted/30 hover:bg-primary/5 hover:border-primary/30 border border-border/50 rounded-xl transition-all group cursor-pointer text-left"
                         >
-                          <Download className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                          <Eye className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
                           <span className="text-sm font-medium">
                             {fileData.filename_download}
                           </span>
-                        </a>
+                        </button>
                       );
                     }
                   )}
@@ -333,5 +355,66 @@ export function ChangeRequestReviewDialog({
         </div>
       </DialogContent>
     </Dialog>
+
+    {/* Attachment Preview Modal */}
+    <Dialog
+      open={!!previewAttachment}
+      onOpenChange={(isOpen) => !isOpen && setPreviewAttachment(null)}
+    >
+      <DialogContent className="max-w-4xl w-[95vw] p-0 overflow-hidden border shadow-2xl">
+        <DialogHeader className="px-6 py-4 border-b flex flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 bg-primary/10 rounded-lg shrink-0">
+              <Paperclip className="h-4 w-4 text-primary" />
+            </div>
+            <DialogTitle className="text-base font-semibold truncate">
+              {previewAttachment?.filename || "Attachment Preview"}
+            </DialogTitle>
+          </div>
+          {previewAttachment && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="mr-6 shrink-0 gap-1.5"
+            >
+              <a
+                href={previewAttachment.url}
+                download={previewAttachment.filename}
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download
+              </a>
+            </Button>
+          )}
+        </DialogHeader>
+
+        <div className="p-4 bg-muted/20 flex items-center justify-center min-h-[320px] max-h-[80vh] overflow-auto">
+          {previewAttachment &&
+            (isImageFile(previewAttachment.filename) ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={previewAttachment.url}
+                alt={previewAttachment.filename}
+                className="max-h-[72vh] max-w-full object-contain rounded-lg shadow-sm"
+              />
+            ) : isPdfFile(previewAttachment.filename) ? (
+              <iframe
+                src={previewAttachment.url}
+                title={previewAttachment.filename}
+                className="w-full h-[72vh] rounded-lg border bg-white"
+              />
+            ) : (
+              /* Fallback: attempt image preview first via object/iframe or download */
+              <iframe
+                src={previewAttachment.url}
+                title={previewAttachment.filename}
+                className="w-full h-[72vh] rounded-lg border bg-white"
+              />
+            ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
