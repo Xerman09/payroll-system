@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
-import { ClipboardCheck, FileEdit } from "lucide-react";
+import { ClipboardCheck, FileEdit, CalendarClock } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +24,7 @@ import * as attendanceApi from "./providers/attendanceApi";
 import PendingLogsTable from "./components/PendingLogsTable";
 import ApprovalModal from "./components/ApprovalModal";
 import { AttendanceChangeRequests } from "./components/AttendanceChangeRequests";
+import { EditAttendanceDaily } from "./components/EditAttendanceDaily";
 
 function formatDisplayDate(dateStr?: string | null): string {
   if (!dateStr) return "—";
@@ -141,7 +142,7 @@ export function AttendanceApprovalModule() {
         <Separator className="bg-gray-200 dark:bg-gray-800" />
 
         <Tabs defaultValue="pending-logs" className="w-full space-y-4">
-          <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsList className="grid w-full max-w-2xl grid-cols-3">
             <TabsTrigger value="pending-logs" className="gap-2">
               <ClipboardCheck className="h-4 w-4" />
               Pending Logs
@@ -159,6 +160,10 @@ export function AttendanceApprovalModule() {
                   {pendingChangeRequestCount}
                 </Badge>
               )}
+            </TabsTrigger>
+            <TabsTrigger value="edit-daily" className="gap-2">
+              <CalendarClock className="h-4 w-4" />
+              Edit Attendance (Daily)
             </TabsTrigger>
           </TabsList>
 
@@ -198,6 +203,22 @@ export function AttendanceApprovalModule() {
                   onPendingCountChange={setPendingChangeRequestCount}
                   onRequestApproved={() => setRefreshKey((k) => k + 1)}
                 />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="edit-daily" className="outline-none">
+            <Card className="border-gray-200 dark:border-gray-800 shadow-sm bg-white/50 dark:bg-gray-900/50 backdrop-blur-xl">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg font-medium">
+                  Manage Approved Attendance (Daily)
+                </CardTitle>
+                <CardDescription>
+                  Create or edit approved attendance minutes (work, late, undertime, overtime), remarks, and status per day across all departments.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <EditAttendanceDaily />
               </CardContent>
             </Card>
           </TabsContent>

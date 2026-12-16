@@ -3,6 +3,9 @@ import type {
   AttendanceApproval,
   DepartmentSchedule,
   AttendanceChangeRequestWithUser,
+  DailyApprovalRow,
+  DailyApprovalDepartment,
+  SaveDailyApprovalPayload,
 } from "../types";
 import { parseJsonSafe } from "@/lib/api-helper";
 
@@ -184,5 +187,36 @@ export async function reviewChangeRequest(
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(json?.error || `Failed to ${status} change request`);
+  }
+}
+
+export async function fetchDailyApprovals(
+  date: string
+): Promise<{ data: DailyApprovalRow[]; departments: DailyApprovalDepartment[] }> {
+  const sp = new URLSearchParams({ date });
+  const res = await fetch(`/api/attendance/daily-approvals?${sp.toString()}`, {
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.error || `Failed to load daily approvals (${res.status})`);
+  }
+  return {
+    data: Array.isArray(json?.data) ? json.data : [],
+    departments: Array.isArray(json?.departments) ? json.departments : [],
+  };
+}
+
+export async function saveDailyApprovals(
+  items: SaveDailyApprovalPayload[]
+): Promise<void> {
+  const res = await fetch("/api/attendance/daily-approvals", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.error || `Failed to save daily approvals (${res.status})`);
   }
 }
