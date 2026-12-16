@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
-import { ClipboardCheck, FileEdit, CalendarClock } from "lucide-react";
+import { ClipboardCheck, FileEdit, CalendarClock, CalendarRange } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +25,7 @@ import PendingLogsTable from "./components/PendingLogsTable";
 import ApprovalModal from "./components/ApprovalModal";
 import { AttendanceChangeRequests } from "./components/AttendanceChangeRequests";
 import { EditAttendanceDaily } from "./components/EditAttendanceDaily";
+import { AttendanceCutoffApproval } from "./components/AttendanceCutoffApproval";
 
 function formatDisplayDate(dateStr?: string | null): string {
   if (!dateStr) return "—";
@@ -142,7 +143,7 @@ export function AttendanceApprovalModule() {
         <Separator className="bg-gray-200 dark:bg-gray-800" />
 
         <Tabs defaultValue="pending-logs" className="w-full space-y-4">
-          <TabsList className="grid w-full max-w-2xl grid-cols-3">
+          <TabsList className="grid w-full max-w-3xl grid-cols-2 sm:grid-cols-4 h-auto sm:h-10 gap-1">
             <TabsTrigger value="pending-logs" className="gap-2">
               <ClipboardCheck className="h-4 w-4" />
               Pending Logs
@@ -151,6 +152,10 @@ export function AttendanceApprovalModule() {
                   {logs.length}
                 </Badge>
               )}
+            </TabsTrigger>
+            <TabsTrigger value="cutoff-approval" className="gap-2">
+              <CalendarRange className="h-4 w-4" />
+              Cutoff Approval
             </TabsTrigger>
             <TabsTrigger value="change-requests" className="gap-2">
               <FileEdit className="h-4 w-4" />
@@ -163,7 +168,7 @@ export function AttendanceApprovalModule() {
             </TabsTrigger>
             <TabsTrigger value="edit-daily" className="gap-2">
               <CalendarClock className="h-4 w-4" />
-              Edit Attendance (Daily)
+              Edit Daily
             </TabsTrigger>
           </TabsList>
 
@@ -183,6 +188,24 @@ export function AttendanceApprovalModule() {
                   logs={logs}
                   onApproveClick={handleApproveClick}
                   onRejectClick={handleRejectClick}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="cutoff-approval" className="outline-none">
+            <Card className="border-gray-200 dark:border-gray-800 shadow-sm bg-white/50 dark:bg-gray-900/50 backdrop-blur-xl">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg font-medium">
+                  Cutoff Attendance Approval
+                </CardTitle>
+                <CardDescription>
+                  Review and approve employee attendance per cutoff period across all departments, with day-by-day approval cards and cutoff summary table.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AttendanceCutoffApproval
+                  onApprovedAny={() => setRefreshKey((k) => k + 1)}
                 />
               </CardContent>
             </Card>
