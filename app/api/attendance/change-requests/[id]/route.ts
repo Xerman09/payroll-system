@@ -33,7 +33,6 @@ export async function PATCH(
     const { id } = await params;
     const body = await req.json().catch(() => null);
     const status = body?.status;
-    const remarks = body?.remarks ?? "";
 
     if (!status || !["approved", "rejected"].includes(status)) {
       return NextResponse.json(
@@ -76,30 +75,12 @@ export async function PATCH(
       );
     }
 
-    // 2. Update the change request status (only include remarks if the collection exposes the field)
-    const patchPayload: Record<string, unknown> = { status };
-    if ("remarks" in changeRequest && typeof remarks === "string" && remarks.trim() !== "") {
-      patchPayload.remarks = remarks;
-    }
-
-    try {
-      await directusFetch(
-        `/items/attendance_change_request/${encodeURIComponent(id)}`,
-        "PATCH",
-        patchPayload
-      );
-    } catch (patchErr: unknown) {
-      const msg = patchErr instanceof Error ? patchErr.message : "";
-      if ("remarks" in patchPayload && msg.toLowerCase().includes("remarks")) {
-        await directusFetch(
-          `/items/attendance_change_request/${encodeURIComponent(id)}`,
-          "PATCH",
-          { status }
-        );
-      } else {
-        throw patchErr;
-      }
-    }
+    // 2. Update the change request status only (attendance_change_request does not expose a remarks field)
+    await directusFetch(
+      `/items/attendance_change_request/${encodeURIComponent(id)}`,
+      "PATCH",
+      { status }
+    );
 
     // 3. If approved, apply requested times to attendance_log and reset approve_status to 'pending'
     if (status === "approved") {

@@ -174,13 +174,12 @@ export async function fetchChangeRequests(
 
 export async function reviewChangeRequest(
   id: number,
-  status: "approved" | "rejected",
-  remarks: string
+  status: "approved" | "rejected"
 ): Promise<void> {
   const res = await fetch(`/api/attendance/change-requests/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status, remarks }),
+    body: JSON.stringify({ status }),
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) {

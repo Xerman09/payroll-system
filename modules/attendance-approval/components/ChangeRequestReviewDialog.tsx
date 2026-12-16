@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
 import {
   FileText,
   ArrowRight,
@@ -113,7 +112,6 @@ export function ChangeRequestReviewDialog({
   request,
   onSuccess,
 }: Props) {
-  const [remarks, setRemarks] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [previewAttachment, setPreviewAttachment] = useState<{
     id: string;
@@ -122,7 +120,6 @@ export function ChangeRequestReviewDialog({
   } | null>(null);
 
   useEffect(() => {
-    setRemarks(request?.remarks ?? "");
     setPreviewAttachment(null);
   }, [request]);
 
@@ -133,7 +130,7 @@ export function ChangeRequestReviewDialog({
   const handleAction = async (status: "approved" | "rejected") => {
     try {
       setIsProcessing(true);
-      await reviewChangeRequest(request.id, status, remarks);
+      await reviewChangeRequest(request.id, status);
       toast.success(
         status === "approved"
           ? "Change request approved and attendance log updated."
@@ -297,22 +294,6 @@ export function ChangeRequestReviewDialog({
               </div>
             )}
 
-          {/* Remarks Input (only shown if the Directus collection includes the remarks field) */}
-          {"remarks" in request && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Admin Remarks (Optional)
-              </h3>
-              <Textarea
-                placeholder="Add notes for the employee..."
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
-                disabled={!isPending || isProcessing}
-                className="resize-none rounded-xl"
-                rows={3}
-              />
-            </div>
-          )}
         </div>
 
         {/* Action Footer */}
