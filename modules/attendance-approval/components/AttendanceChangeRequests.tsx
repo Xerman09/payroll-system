@@ -143,7 +143,7 @@ export function AttendanceChangeRequests({
           </div>
 
           <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
-            <SelectTrigger className="w-[200px] h-9">
+            <SelectTrigger className="w-[240px] h-9">
               <SelectValue placeholder="All Departments" />
             </SelectTrigger>
             <SelectContent>

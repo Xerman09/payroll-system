@@ -363,7 +363,7 @@ export function EditAttendanceDaily() {
           </div>
 
           <Select value={deptFilter} onValueChange={setDeptFilter}>
-            <SelectTrigger className="w-[210px] h-9">
+            <SelectTrigger className="w-[240px] h-9">
               <SelectValue placeholder="All Departments" />
             </SelectTrigger>
             <SelectContent>
