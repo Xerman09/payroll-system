@@ -194,6 +194,10 @@ function Sidebar() {
                 title: "Leave Approval",
                 href: `/leave-approval/${userId}`,
               },
+              {
+                title: "Undertime Approval",
+                href: `/undertime-approval/${userId}`,
+              },
             ],
           },
           ...(isCheckerVisible ? [{
