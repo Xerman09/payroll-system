@@ -1,10 +1,13 @@
 "use client";
 import React, { useEffect, useState } from "react";
+import { format, isValid, parseISO } from "date-fns";
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, FileEdit } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,11 +23,26 @@ import type { AttendanceLog } from "./types";
 import * as attendanceApi from "./providers/attendanceApi";
 import PendingLogsTable from "./components/PendingLogsTable";
 import ApprovalModal from "./components/ApprovalModal";
+import { AttendanceChangeRequests } from "./components/AttendanceChangeRequests";
+
+function formatDisplayDate(dateStr?: string | null): string {
+  if (!dateStr) return "—";
+  try {
+    const parsed = parseISO(dateStr);
+    if (isValid(parsed)) return format(parsed, "MMM dd, yyyy");
+    const fallback = new Date(dateStr);
+    if (isValid(fallback)) return format(fallback, "MMM dd, yyyy");
+    return "—";
+  } catch {
+    return "—";
+  }
+}
 
 export function AttendanceApprovalModule() {
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [pendingChangeRequestCount, setPendingChangeRequestCount] = useState<number>(0);
 
   const [selectedLog, setSelectedLog] = useState<AttendanceLog | null>(null);
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
@@ -51,6 +69,22 @@ export function AttendanceApprovalModule() {
 
     return () => { cancel = true; };
   }, [refreshKey]);
+
+  // Pre-fetch pending change request count for tab badge
+  useEffect(() => {
+    let cancel = false;
+    attendanceApi
+      .fetchChangeRequests("pending", 1)
+      .then((res) => {
+        if (!cancel) setPendingChangeRequestCount(res.pendingCount);
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      cancel = true;
+    };
+  }, []);
 
   const handleApproveClick = (log: AttendanceLog) => {
     setSelectedLog(log);
@@ -79,8 +113,9 @@ export function AttendanceApprovalModule() {
       });
       toast.success("Attendance log rejected");
       setRefreshKey(k => k + 1);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to reject log");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to reject log";
+      toast.error(msg);
     } finally {
       setRejecting(false);
       setRejectDialogOpen(false);
@@ -98,28 +133,75 @@ export function AttendanceApprovalModule() {
               Attendance Approval
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Review and approve pending daily attendance logs for employees.
+              Review and approve pending daily attendance logs and attendance change requests across all departments.
             </p>
           </div>
         </div>
         
         <Separator className="bg-gray-200 dark:bg-gray-800" />
 
-        <Card className="border-gray-200 dark:border-gray-800 shadow-sm bg-white/50 dark:bg-gray-900/50 backdrop-blur-xl">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg font-medium">
+        <Tabs defaultValue="pending-logs" className="w-full space-y-4">
+          <TabsList className="grid w-full max-w-md grid-cols-2">
+            <TabsTrigger value="pending-logs" className="gap-2">
+              <ClipboardCheck className="h-4 w-4" />
               Pending Logs
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <PendingLogsTable
-              loading={loading}
-              logs={logs}
-              onApproveClick={handleApproveClick}
-              onRejectClick={handleRejectClick}
-            />
-          </CardContent>
-        </Card>
+              {logs.length > 0 && (
+                <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[11px]">
+                  {logs.length}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="change-requests" className="gap-2">
+              <FileEdit className="h-4 w-4" />
+              Change Requests
+              {pendingChangeRequestCount > 0 && (
+                <Badge className="ml-1 px-1.5 py-0 text-[11px] bg-amber-500/15 text-amber-600 border-amber-500/30">
+                  {pendingChangeRequestCount}
+                </Badge>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="pending-logs" className="outline-none">
+            <Card className="border-gray-200 dark:border-gray-800 shadow-sm bg-white/50 dark:bg-gray-900/50 backdrop-blur-xl">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg font-medium">
+                  Pending Logs
+                </CardTitle>
+                <CardDescription>
+                  Daily employee attendance logs awaiting verification and approval.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <PendingLogsTable
+                  loading={loading}
+                  logs={logs}
+                  onApproveClick={handleApproveClick}
+                  onRejectClick={handleRejectClick}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="change-requests" className="outline-none">
+            <Card className="border-gray-200 dark:border-gray-800 shadow-sm bg-white/50 dark:bg-gray-900/50 backdrop-blur-xl">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg font-medium">
+                  Attendance Change Requests
+                </CardTitle>
+                <CardDescription>
+                  Admin view: review, approve, or reject employee attendance modification requests across all departments. Approving updates the attendance log and resets it to pending for payroll verification.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AttendanceChangeRequests
+                  onPendingCountChange={setPendingChangeRequestCount}
+                  onRequestApproved={() => setRefreshKey((k) => k + 1)}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
 
       <ApprovalModal
@@ -134,7 +216,7 @@ export function AttendanceApprovalModule() {
           <AlertDialogHeader>
             <AlertDialogTitle>Reject Attendance Log</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to reject the attendance log for {logToReject?.user?.user_fname} {logToReject?.user?.user_lname} on {logToReject?.log_date}?
+              Are you sure you want to reject the attendance log for {logToReject?.user?.user_fname} {logToReject?.user?.user_lname} on {formatDisplayDate(logToReject?.log_date)}?
               This action will mark the log as rejected and no hours will be credited.
             </AlertDialogDescription>
           </AlertDialogHeader>

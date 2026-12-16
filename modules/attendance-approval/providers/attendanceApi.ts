@@ -1,4 +1,9 @@
-import type { AttendanceLog, AttendanceApproval, DepartmentSchedule } from "../types";
+import type {
+  AttendanceLog,
+  AttendanceApproval,
+  DepartmentSchedule,
+  AttendanceChangeRequestWithUser,
+} from "../types";
 import { parseJsonSafe } from "@/lib/api-helper";
 
 const BASE_API = "/api/attendance";
@@ -143,4 +148,42 @@ export async function submitApproval(
     method: "PATCH",
     body: JSON.stringify({ approve_status: payload.status }),
   });
+}
+
+export async function fetchChangeRequests(
+  status: "pending" | "all" | "approved" | "rejected" = "pending",
+  limit = 100
+): Promise<{ data: AttendanceChangeRequestWithUser[]; total: number; pendingCount: number }> {
+  const sp = new URLSearchParams({
+    status,
+    limit: String(limit),
+  });
+  const res = await fetch(`/api/attendance/change-requests?${sp.toString()}`, {
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.error || `Failed to fetch change requests (${res.status})`);
+  }
+  return {
+    data: Array.isArray(json?.data) ? json.data : [],
+    total: Number(json?.total ?? 0),
+    pendingCount: Number(json?.pendingCount ?? 0),
+  };
+}
+
+export async function reviewChangeRequest(
+  id: number,
+  status: "approved" | "rejected",
+  remarks: string
+): Promise<void> {
+  const res = await fetch(`/api/attendance/change-requests/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, remarks }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.error || `Failed to ${status} change request`);
+  }
 }
