@@ -923,8 +923,8 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
         /* ==================== SPLIT APPROVAL CARDS VIEW ==================== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left Panel: Employee List */}
-          <div className="lg:col-span-4 rounded-xl border bg-background overflow-hidden flex flex-col max-h-[680px]">
-            <div className="px-4 py-3 border-b bg-muted/30 flex items-center justify-between">
+          <div className="lg:col-span-4 rounded-xl border bg-background overflow-hidden flex flex-col h-[640px]">
+            <div className="px-4 py-3 border-b bg-muted/30 flex items-center justify-between shrink-0">
               <span className="font-semibold text-sm">Employees</span>
               <Badge variant="secondary" className="text-xs">
                 {leftEmployees.length} found
@@ -940,7 +940,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                 No employees match your filter.
               </div>
             ) : (
-              <div className="divide-y overflow-y-auto flex-1">
+              <div className="divide-y overflow-y-auto flex-1 min-h-0">
                 {leftEmployees.map((emp) => {
                   const isActive = selectedEmployeeId === emp.user_id;
                   return (
@@ -949,12 +949,12 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                       type="button"
                       onClick={() => setSelectedEmployeeId(emp.user_id)}
                       className={cn(
-                        "w-full text-left px-4 py-3 transition-colors hover:bg-muted/40",
-                        isActive && "bg-primary/10 border-l-4 border-l-primary"
+                        "block w-full text-left px-4 py-3 transition-colors hover:bg-muted/40",
+                        isActive && "bg-primary/10 border-l-4 border-l-primary pl-3"
                       )}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm truncate">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="font-semibold text-sm truncate min-w-0">
                           {emp.employee_name}
                         </span>
                         {emp.pending_days > 0 ? (
@@ -967,7 +967,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                           </Badge>
                         )}
                       </div>
-                      <div className="text-xs text-muted-foreground mt-0.5 truncate">
+                      <div className="text-xs text-muted-foreground mt-1 truncate">
                         #{emp.user_id} • {emp.department_name || "No Dept"} •{" "}
                         {emp.days_attended} {emp.days_attended === 1 ? "day" : "days"}
                       </div>
@@ -979,7 +979,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
           </div>
 
           {/* Right Panel: Day-by-Day Cutoff Cards */}
-          <div className="lg:col-span-8 rounded-xl border bg-background overflow-hidden flex flex-col max-h-[680px]">
+          <div className="lg:col-span-8 rounded-xl border bg-background overflow-hidden flex flex-col h-[640px]">
             {!selectedEmployee ? (
               <div className="h-72 flex flex-col items-center justify-center text-muted-foreground p-6 text-center">
                 <div className="p-3 bg-muted/50 rounded-full mb-3">
@@ -993,7 +993,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
             ) : (
               <>
                 {/* Employee Header */}
-                <div className="p-4 border-b bg-muted/20 space-y-3">
+                <div className="p-4 border-b bg-muted/20 space-y-3 shrink-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1074,7 +1074,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                 </div>
 
                 {/* Day Cards List */}
-                <div className="p-4 space-y-3 overflow-y-auto flex-1">
+                <div className="p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
                   {visibleDayRows.length === 0 ? (
                     <div className="py-12 text-center text-sm text-muted-foreground">
                       No days match the selected filter.
