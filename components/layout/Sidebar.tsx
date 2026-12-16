@@ -176,6 +176,11 @@ function Sidebar() {
             href: `/attendance-approval/${userId}`,
             icon: <ClipboardCheck size={18} />,
           },
+          {
+            title: "Edit Attendance",
+            href: `/edit-attendance/${userId}`,
+            icon: <Clock size={18} />,
+          },
           ...(isCheckerVisible ? [{
             title: "Payroll Checking",
             href: `/payroll-checking/${userId}`,
