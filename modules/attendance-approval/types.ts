@@ -110,3 +110,39 @@ export interface AttendanceChangeRequestWithUser extends AttendanceChangeRequest
   department_id?: number | null;
   department_name: string | null;
 }
+
+export interface DailyApprovalDepartment {
+  department_id: number;
+  department_name: string;
+}
+
+export interface DailyApprovalRow {
+  employee_id: number;
+  employee_name: string;
+  department_id: number | null;
+  department_name: string | null;
+  is_deleted: boolean;
+  is_flexible_schedule: boolean;
+  is_missing: boolean;
+  approval_id: number | null;
+  date_schedule: string;
+  work_minutes: number;
+  late_minutes: number;
+  undertime_minutes: number;
+  overtime_minutes: number;
+  remarks: string;
+  status: "approved" | "rejected";
+}
+
+export interface SaveDailyApprovalPayload {
+  approval_id: number | null;
+  employee_id: number;
+  date_schedule: string;
+  approved_by: number;
+  work_minutes: number;
+  late_minutes: number;
+  undertime_minutes: number;
+  overtime_minutes: number;
+  remarks: string | null;
+  status: "approved" | "rejected";
+}
