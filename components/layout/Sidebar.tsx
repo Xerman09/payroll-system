@@ -190,6 +190,10 @@ function Sidebar() {
                 title: "Overtime Approval",
                 href: `/overtime-approval/${userId}`,
               },
+              {
+                title: "Leave Approval",
+                href: `/leave-approval/${userId}`,
+              },
             ],
           },
           ...(isCheckerVisible ? [{
