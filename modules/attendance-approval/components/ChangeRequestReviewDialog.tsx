@@ -297,20 +297,22 @@ export function ChangeRequestReviewDialog({
               </div>
             )}
 
-          {/* Remarks Input */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Admin Remarks (Optional)
-            </h3>
-            <Textarea
-              placeholder="Add notes for the employee..."
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              disabled={!isPending || isProcessing}
-              className="resize-none rounded-xl"
-              rows={3}
-            />
-          </div>
+          {/* Remarks Input (only shown if the Directus collection includes the remarks field) */}
+          {"remarks" in request && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                Admin Remarks (Optional)
+              </h3>
+              <Textarea
+                placeholder="Add notes for the employee..."
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                disabled={!isPending || isProcessing}
+                className="resize-none rounded-xl"
+                rows={3}
+              />
+            </div>
+          )}
         </div>
 
         {/* Action Footer */}
