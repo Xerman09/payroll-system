@@ -153,7 +153,7 @@ export function ChangeRequestReviewDialog({
   return (
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl p-0 overflow-hidden border shadow-2xl">
+      <DialogContent className="w-[95vw] sm:max-w-2xl p-0 overflow-hidden border shadow-2xl">
         <DialogHeader className="p-6 pb-0">
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="flex items-center gap-3">
@@ -361,7 +361,7 @@ export function ChangeRequestReviewDialog({
       open={!!previewAttachment}
       onOpenChange={(isOpen) => !isOpen && setPreviewAttachment(null)}
     >
-      <DialogContent className="max-w-4xl w-[95vw] p-0 overflow-hidden border shadow-2xl">
+      <DialogContent className="w-[95vw] sm:max-w-4xl md:max-w-5xl p-0 overflow-hidden border shadow-2xl">
         <DialogHeader className="px-6 py-4 border-b flex flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 bg-primary/10 rounded-lg shrink-0">
