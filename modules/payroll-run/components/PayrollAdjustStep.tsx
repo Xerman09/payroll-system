@@ -752,6 +752,7 @@ export function PayrollAdjustStep({
                 <TableRow className="bg-muted/40">
                   <TableHead>Status</TableHead>
                   <TableHead>Employee</TableHead>
+                  <TableHead className="text-right">Daily Rate</TableHead>
                   <TableHead className="text-right">Basic</TableHead>
                   <TableHead className="text-right">OT</TableHead>
                   <TableHead className="text-right">Holiday</TableHead>
@@ -864,6 +865,9 @@ export function PayrollAdjustStep({
                       </TableCell>
 
                       <TableCell className="text-right font-mono text-sm">
+                        {formatPHP(l.daily_rate ?? l.basic_daily_rate ?? 0)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-sm">
                         {formatPHP(l.basic_pay)}
                       </TableCell>
                       <TableCell className="text-right font-mono text-sm">
@@ -918,7 +922,7 @@ export function PayrollAdjustStep({
                 {filtered.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={10}
+                      colSpan={11}
                       className="py-8 text-center text-sm text-muted-foreground"
                     >
                       No employees match your search.
