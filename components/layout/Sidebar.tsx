@@ -181,6 +181,17 @@ function Sidebar() {
             href: `/edit-attendance/${userId}`,
             icon: <Clock size={18} />,
           },
+          {
+            title: "Request Approvals",
+            href: "#",
+            icon: <CheckCircle2 size={18} />,
+            subItems: [
+              {
+                title: "Overtime Approval",
+                href: `/overtime-approval/${userId}`,
+              },
+            ],
+          },
           ...(isCheckerVisible ? [{
             title: "Payroll Checking",
             href: `/payroll-checking/${userId}`,
