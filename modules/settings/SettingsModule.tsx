@@ -11,6 +11,7 @@ import { useTheme } from "next-themes";
 import { useColorTheme, ThemeColor } from "@/providers/ColorThemeProvider";
 import { useSidebar } from "@/providers/SidebarProvider";
 import { HueWheel } from "./components/HueWheel";
+import { PayrollGeneralSettingsPanel } from "./components/PayrollGeneralSettingsPanel";
 import { 
   Keyboard, 
   Palette, 
@@ -25,7 +26,8 @@ import {
   Paintbrush,
   Sparkles,
   UserCheck,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Percent
 } from "lucide-react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -70,7 +72,7 @@ export function SettingsModule() {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => {
     const tabParam = searchParams?.get("tab");
-    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow"].includes(tabParam)) {
+    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow", "payroll-settings"].includes(tabParam)) {
       return tabParam;
     }
     return "general";
@@ -153,7 +155,7 @@ export function SettingsModule() {
   // Sync with URL tab param
   useEffect(() => {
     const tabParam = searchParams?.get("tab");
-    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow"].includes(tabParam)) {
+    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow", "payroll-settings"].includes(tabParam)) {
       if (tabParam !== activeTab) {
          
         setActiveTab(tabParam);
@@ -177,11 +179,11 @@ export function SettingsModule() {
     <div className="p-6 max-w-5xl mx-auto space-y-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100">System Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage your interface preferences and keyboard shortcuts.</p>
+        <p className="text-muted-foreground mt-1">Manage your interface preferences, keyboard shortcuts, workflow, and payroll general settings.</p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-4 mb-8 h-12 bg-gray-100 dark:bg-gray-800 p-1.5 rounded-xl">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 mb-8 h-auto sm:h-12 bg-gray-100 dark:bg-gray-800 p-1.5 rounded-xl gap-1">
           <TabsTrigger value="general" className="rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700">
             <Palette className="h-4 w-4 mr-2" /> Appearance
           </TabsTrigger>
@@ -193,6 +195,9 @@ export function SettingsModule() {
           </TabsTrigger>
           <TabsTrigger value="payroll-workflow" className="rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700">
             <UserCheck className="h-4 w-4 mr-2" /> Workflow
+          </TabsTrigger>
+          <TabsTrigger value="payroll-settings" className="rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700">
+            <Percent className="h-4 w-4 mr-2" /> Payroll Settings
           </TabsTrigger>
         </TabsList>
 
@@ -617,6 +622,11 @@ export function SettingsModule() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Payroll General Settings Tab */}
+        <TabsContent value="payroll-settings" className="outline-none space-y-6">
+          <PayrollGeneralSettingsPanel />
         </TabsContent>
       </Tabs>
     </div>

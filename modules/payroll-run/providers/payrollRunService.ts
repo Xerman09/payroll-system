@@ -1176,7 +1176,7 @@ export async function loadWorkspace(args: {
     isActiveByDeletedFlags({ user: u, wage: wages.get(u.id) ?? null }),
   );
 
-  // Fetch dynamic overtime and night differential multipliers from general_setting
+  // Fetch dynamic overtime, holiday/rest day base, and night differential multipliers from general_setting
   let overtimeRates: OvertimeRateSettings = {
     normalOt: 1.25,
     restDayOt: 1.69,
@@ -1184,12 +1184,18 @@ export async function loadWorkspace(args: {
     specialRestDayOt: 1.95,
     regularHolidayOt: 2.60,
     regularRestDayOt: 3.38,
+    restDayBase: 1.30,
+    specialHolidayBase: 1.30,
+    specialRestDayBase: 1.50,
+    regularHolidayBase: 2.00,
+    regularRestDayBase: 2.60,
     nightDiffRate: 0.10,
     nightDiffStartTime: "22:00",
     nightDiffEndTime: "06:00",
     minimumOtMinutes: 0,
     incrementalOtMinutes: 1,
     maxWorkingHours: 0,
+    varianceThresholdPct: 10,
   };
 
   try {
@@ -1218,12 +1224,18 @@ export async function loadWorkspace(args: {
         specialRestDayOt: sMap.get("payroll_ot_rate_special_rest_day") ?? 1.95,
         regularHolidayOt: sMap.get("payroll_ot_rate_regular_holiday") ?? 2.60,
         regularRestDayOt: sMap.get("payroll_ot_rate_regular_rest_day") ?? 3.38,
+        restDayBase: sMap.get("payroll_base_rate_rest_day") ?? 1.30,
+        specialHolidayBase: sMap.get("payroll_base_rate_special_holiday") ?? 1.30,
+        specialRestDayBase: sMap.get("payroll_base_rate_special_rest_day") ?? 1.50,
+        regularHolidayBase: sMap.get("payroll_base_rate_regular_holiday") ?? 2.00,
+        regularRestDayBase: sMap.get("payroll_base_rate_regular_rest_day") ?? 2.60,
         nightDiffRate: sMap.get("payroll_night_diff_rate") ?? 0.10,
         nightDiffStartTime: strMap.get("payroll_night_diff_start_time") || "22:00",
         nightDiffEndTime: strMap.get("payroll_night_diff_end_time") || "06:00",
         minimumOtMinutes: sMap.get("payroll_ot_minimum_minutes") ?? 0,
         incrementalOtMinutes: sMap.get("payroll_ot_incremental_minutes") ?? 1,
         maxWorkingHours: sMap.get("payroll_max_working_hours") ?? 0,
+        varianceThresholdPct: sMap.get("payroll_variance_threshold_pct") ?? 10,
       };
     }
   } catch (err) {
