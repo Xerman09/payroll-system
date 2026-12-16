@@ -9,6 +9,7 @@ const nextConfig = {
   },
   experimental: {
     turbopackFileSystemCacheForDev: false,
+    optimizePackageImports: ["lucide-react", "date-fns", "recharts", "framer-motion"],
   },
 };
 

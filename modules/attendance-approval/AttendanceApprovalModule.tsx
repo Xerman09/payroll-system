@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { format, isValid, parseISO } from "date-fns";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -23,9 +24,19 @@ import type { AttendanceLog } from "./types";
 import * as attendanceApi from "./providers/attendanceApi";
 import PendingLogsTable from "./components/PendingLogsTable";
 import ApprovalModal from "./components/ApprovalModal";
-import { AttendanceChangeRequests } from "./components/AttendanceChangeRequests";
-import { EditAttendanceDaily } from "./components/EditAttendanceDaily";
-import { AttendanceCutoffApproval } from "./components/AttendanceCutoffApproval";
+
+const AttendanceChangeRequests = dynamic(
+  () => import("./components/AttendanceChangeRequests").then((m) => m.AttendanceChangeRequests),
+  { ssr: false, loading: () => <div className="py-12 text-center text-sm text-muted-foreground">Loading change requests...</div> }
+);
+const EditAttendanceDaily = dynamic(
+  () => import("./components/EditAttendanceDaily").then((m) => m.EditAttendanceDaily),
+  { ssr: false, loading: () => <div className="py-12 text-center text-sm text-muted-foreground">Loading daily attendance editor...</div> }
+);
+const AttendanceCutoffApproval = dynamic(
+  () => import("./components/AttendanceCutoffApproval").then((m) => m.AttendanceCutoffApproval),
+  { ssr: false, loading: () => <div className="py-12 text-center text-sm text-muted-foreground">Loading cutoff approval...</div> }
+);
 
 function formatDisplayDate(dateStr?: string | null): string {
   if (!dateStr) return "—";
