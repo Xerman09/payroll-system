@@ -34,6 +34,7 @@ import {
   Layers,
   GraduationCap,
   Clock,
+  Send,
 } from "lucide-react";
 import { getLoggedUser } from "@/lib/auth";
 
@@ -317,6 +318,11 @@ function Sidebar() {
             title: "Undertime Approval",
             href: `/unified/undertime-approval/${userId}`,
             icon: <CheckCircle2 size={18} />,
+          },
+          {
+            title: "Payslip Dispatch",
+            href: `/unified/payslip-dispatch/${userId}`,
+            icon: <Send size={18} />,
           },
           {
             title: "Unified Reports",
