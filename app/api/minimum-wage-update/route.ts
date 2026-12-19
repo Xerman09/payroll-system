@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveApiConfig, buildForwardHeaders } from "@/lib/api-helper";
+import { parseMinimumWageRows, resolveActiveMinimumWage } from "@/lib/minimum-wage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,15 +24,6 @@ function isDeletedFlag(v: unknown): boolean {
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
-
-type MinimumWageEntry = {
-  id: string;
-  daily_rate: number;
-  effective_date: string;
-  region: string;
-  remarks: string;
-  created_at: string;
-};
 
 export async function GET(req: NextRequest) {
   try {
@@ -61,7 +53,7 @@ export async function GET(req: NextRequest) {
 
     const [settingsRaw, usersRaw, deptsRaw, wagesRaw] = await Promise.all([
       directusGet(
-        `/items/general_setting?filter[setting_key][_starts_with]=payroll_minimum_wage&limit=50`
+        `/items/general_setting?filter[setting_key][_starts_with]=payroll_minimum_wage&limit=250`
       ),
       directusGet(
         `/items/user?limit=-1&fields=user_id,user_fname,user_lname,user_department,user_position,is_deleted`
@@ -72,63 +64,13 @@ export async function GET(req: NextRequest) {
       ),
     ]);
 
-    // Parse minimum wage history & active entry
-    const sMap = new Map<string, string>();
-    for (const s of settingsRaw as Array<{ setting_key?: string; setting_value?: string }>) {
-      if (s.setting_key) sMap.set(s.setting_key, String(s.setting_value ?? ""));
-    }
-
-    let history: MinimumWageEntry[] = [];
-    const rawHistory = sMap.get("payroll_minimum_wage_history");
-    if (rawHistory) {
-      try {
-        const parsed = JSON.parse(rawHistory);
-        if (Array.isArray(parsed)) {
-          history = parsed
-            .filter((x) => x && typeof x === "object" && Number.isFinite(Number(x.daily_rate)))
-            .map((x) => ({
-              id: String(x.id || `${x.effective_date}-${x.daily_rate}`),
-              daily_rate: round2(Number(x.daily_rate)),
-              effective_date: String(x.effective_date || ""),
-              region: String(x.region || ""),
-              remarks: String(x.remarks || ""),
-              created_at: String(x.created_at || ""),
-            }));
-        }
-      } catch {
-        history = [];
-      }
-    }
-
+    // Parse minimum wage history & active entry (supports per-entry rows + legacy fallback)
     const todayYmd = new Date().toISOString().split("T")[0];
-    history.sort((a, b) => {
-      const cmp = b.effective_date.localeCompare(a.effective_date);
-      if (cmp !== 0) return cmp;
-      return b.created_at.localeCompare(a.created_at);
-    });
-
-    if (history.length === 0) {
-      const scalarRate = parseFloat(sMap.get("payroll_minimum_wage_daily") || "0");
-      const scalarDate = sMap.get("payroll_minimum_wage_effective_date") || todayYmd;
-      const scalarRegion = sMap.get("payroll_minimum_wage_region") || "";
-      if (Number.isFinite(scalarRate) && scalarRate > 0) {
-        history = [
-          {
-            id: `active-${scalarDate}`,
-            daily_rate: round2(scalarRate),
-            effective_date: scalarDate,
-            region: scalarRegion,
-            remarks: "",
-            created_at: "",
-          },
-        ];
-      }
-    }
-
-    const activeMinimum =
-      history.find((e) => e.effective_date && e.effective_date <= todayYmd) ??
-      history[0] ??
-      null;
+    const history = parseMinimumWageRows(
+      settingsRaw as Array<{ setting_key?: string; setting_value?: string }>,
+      todayYmd
+    );
+    const activeMinimum = resolveActiveMinimumWage(history, todayYmd);
 
     const previousMinimums = activeMinimum
       ? history.filter((e) => e.id !== activeMinimum.id && e.daily_rate < activeMinimum.daily_rate)
