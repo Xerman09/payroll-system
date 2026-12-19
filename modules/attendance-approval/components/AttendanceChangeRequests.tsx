@@ -2,7 +2,18 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { format, isValid, parseISO } from "date-fns";
-import { Search, Eye, EyeOff, RefreshCw, FileEdit, Inbox, AlertTriangle } from "lucide-react";
+import {
+  Search,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  FileEdit,
+  Inbox,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,9 +33,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import type { AttendanceChangeRequestWithUser } from "../types";
-import { fetchChangeRequests } from "../providers/attendanceApi";
+import { fetchChangeRequests, reviewChangeRequest } from "../providers/attendanceApi";
 import { ChangeRequestReviewDialog } from "./ChangeRequestReviewDialog";
 
 interface Props {
@@ -57,6 +78,9 @@ export function AttendanceChangeRequests({
   const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
   const [selectedRequest, setSelectedRequest] =
     useState<AttendanceChangeRequestWithUser | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkAction, setBulkAction] = useState<"approved" | "rejected" | null>(null);
+  const [bulkProcessing, setBulkProcessing] = useState(false);
 
   const loadRequests = useCallback(async () => {
     try {
@@ -65,6 +89,7 @@ export function AttendanceChangeRequests({
       const response = await fetchChangeRequests(status);
       setRequests(response.data || []);
       setUnavailableReason(response.unavailable ? response.unavailableReason || "Collection not configured in Directus." : null);
+      setSelectedIds([]);
       onPendingCountChange?.(response.pendingCount);
     } catch (err: unknown) {
       const msg =
@@ -105,6 +130,62 @@ export function AttendanceChangeRequests({
       return fullName.includes(q) || dept.includes(q) || reason.includes(q);
     });
   }, [requests, searchTerm, departmentFilter]);
+
+  const pendingInView = useMemo(
+    () => filteredRequests.filter((r) => String(r.status).toLowerCase() === "pending"),
+    [filteredRequests]
+  );
+
+  const allPendingSelected =
+    pendingInView.length > 0 &&
+    pendingInView.every((r) => selectedIds.includes(r.id));
+
+  const toggleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(pendingInView.map((r) => r.id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const toggleSelectOne = (id: number, checked: boolean) => {
+    setSelectedIds((prev) =>
+      checked ? Array.from(new Set([...prev, id])) : prev.filter((x) => x !== id)
+    );
+  };
+
+  const handleBulkConfirm = async () => {
+    if (!bulkAction || selectedIds.length === 0) return;
+    setBulkProcessing(true);
+    let succeeded = 0;
+    let failed = 0;
+    try {
+      for (const id of selectedIds) {
+        try {
+          await reviewChangeRequest(id, bulkAction);
+          succeeded += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      if (succeeded > 0) {
+        toast.success(
+          `${succeeded} change request${succeeded === 1 ? "" : "s"} ${bulkAction} successfully${failed > 0 ? ` (${failed} failed)` : ""}.`
+        );
+      } else if (failed > 0) {
+        toast.error(`Failed to process ${failed} change request${failed === 1 ? "" : "s"}.`);
+      }
+      const wasApprove = bulkAction === "approved";
+      setBulkAction(null);
+      setSelectedIds([]);
+      await loadRequests();
+      if (wasApprove && succeeded > 0) {
+        onRequestApproved?.();
+      }
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -190,6 +271,50 @@ export function AttendanceChangeRequests({
         </Button>
       </div>
 
+      {/* Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary" className="px-2.5 py-0.5 font-semibold">
+              {selectedIds.length} selected
+            </Badge>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground"
+              onClick={() => setSelectedIds([])}
+              disabled={bulkProcessing}
+            >
+              Clear selection
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10"
+              onClick={() => setBulkAction("rejected")}
+              disabled={bulkProcessing}
+            >
+              <XCircle className="h-4 w-4" />
+              Reject Selected
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={() => setBulkAction("approved")}
+              disabled={bulkProcessing}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Approve Selected ({selectedIds.length})
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       {unavailableReason && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
@@ -227,6 +352,14 @@ export function AttendanceChangeRequests({
           <Table>
             <TableHeader className="bg-muted/40">
               <TableRow>
+                <TableHead className="w-[42px]">
+                  <Checkbox
+                    checked={allPendingSelected}
+                    disabled={pendingInView.length === 0 || bulkProcessing}
+                    onCheckedChange={(checked) => toggleSelectAll(checked === true)}
+                    aria-label="Select all pending change requests"
+                  />
+                </TableHead>
                 <TableHead className="font-semibold whitespace-nowrap">
                   Employee
                 </TableHead>
@@ -245,8 +378,21 @@ export function AttendanceChangeRequests({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredRequests.map((req) => (
+              {filteredRequests.map((req) => {
+                const isPending = String(req.status).toLowerCase() === "pending";
+                const isChecked = selectedIds.includes(req.id);
+                return (
                 <TableRow key={req.id} className="hover:bg-muted/30">
+                  <TableCell>
+                    <Checkbox
+                      checked={isChecked}
+                      disabled={!isPending || bulkProcessing}
+                      onCheckedChange={(checked) =>
+                        toggleSelectOne(req.id, checked === true)
+                      }
+                      aria-label={`Select change request #${req.id}`}
+                    />
+                  </TableCell>
                   <TableCell>
                     <div className="font-semibold text-foreground">
                       {req.user_fname} {req.user_lname}
@@ -272,11 +418,12 @@ export function AttendanceChangeRequests({
                       className="gap-1.5"
                     >
                       <FileEdit className="h-3.5 w-3.5" />
-                      {req.status === "pending" ? "Review" : "View"}
+                      {isPending ? "Review" : "View"}
                     </Button>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         )}
@@ -293,6 +440,48 @@ export function AttendanceChangeRequests({
           }
         }}
       />
+
+      {/* Bulk Approve / Reject Confirmation */}
+      <AlertDialog
+        open={bulkAction !== null}
+        onOpenChange={(open) => !open && !bulkProcessing && setBulkAction(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {bulkAction === "approved" ? "Approve" : "Reject"} {selectedIds.length} Change
+              Request{selectedIds.length === 1 ? "" : "s"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {bulkAction === "approved"
+                ? `This will approve all ${selectedIds.length} selected pending change request${selectedIds.length === 1 ? "" : "s"}, apply their requested times to attendance logs, and reset those logs to pending for payroll verification.`
+                : `This will reject all ${selectedIds.length} selected pending change request${selectedIds.length === 1 ? "" : "s"}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={bulkProcessing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void handleBulkConfirm();
+              }}
+              disabled={bulkProcessing}
+              className={
+                bulkAction === "approved"
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  : "bg-destructive hover:bg-destructive/90 text-white"
+              }
+            >
+              {bulkProcessing && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+              {bulkProcessing
+                ? "Processing..."
+                : bulkAction === "approved"
+                  ? "Approve All Selected"
+                  : "Reject All Selected"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
