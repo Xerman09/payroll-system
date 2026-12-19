@@ -137,6 +137,11 @@ function Sidebar() {
             icon: <PhilippinePeso size={18} />,
           },
           {
+            title: "Minimum Wage Update",
+            href: `/minimum-wage-update/${userId}`,
+            icon: <PhilippinePeso size={18} />,
+          },
+          {
             title: "Salary Grade Registration",
             href: `/salary-grade-registration/${userId}`,
             icon: <GraduationCap size={18} />,

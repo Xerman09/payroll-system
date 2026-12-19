@@ -266,12 +266,12 @@ export function MinimumWageSettingsCard() {
       next = entries.map((item) =>
         item.id === editingId
           ? {
-              ...item,
-              daily_rate: Math.round(rate * 100) / 100,
-              effective_date: formEffectiveDate,
-              region: formRegion.trim(),
-              remarks: formRemarks.trim(),
-            }
+            ...item,
+            daily_rate: Math.round(rate * 100) / 100,
+            effective_date: formEffectiveDate,
+            region: formRegion.trim(),
+            remarks: formRemarks.trim(),
+          }
           : item
       );
     } else {
