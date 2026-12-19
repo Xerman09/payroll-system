@@ -101,6 +101,12 @@ function formatPhp(amount: number): string {
 export function MinimumWageUpdateModule() {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<{
+    total: number;
+    processed: number;
+    updated: number;
+    failed: number;
+  } | null>(null);
 
   const [activeMinimum, setActiveMinimum] = useState<MinimumWageEntry | null>(null);
   const [previousMinimums, setPreviousMinimums] = useState<MinimumWageEntry[]>([]);
@@ -222,32 +228,76 @@ export function MinimumWageUpdateModule() {
 
   const handleConfirmBulkUpdate = async () => {
     if (!activeMinimum || selectedInView.length === 0) return;
+    const allItems = selectedInView.map((e) => ({
+      wage_id: e.wage_id,
+      user_id: e.user_id,
+      previous_daily_wage: e.current_daily_wage,
+      working_days_per_month: e.working_days_per_month,
+    }));
+    const effectiveDate = activeMinimum.effective_date || format(new Date(), "yyyy-MM-dd");
+    const updatedBy = getUpdatedBy();
+    const CHUNK_SIZE = 10;
+
     setUpdating(true);
+    setUpdateProgress({
+      total: allItems.length,
+      processed: 0,
+      updated: 0,
+      failed: 0,
+    });
+
+    let totalUpdated = 0;
+    let totalFailed = 0;
+    let totalProcessed = 0;
+
     try {
-      const res = await fetch("/api/minimum-wage-update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          new_daily_wage: activeMinimum.daily_rate,
-          effective_date: activeMinimum.effective_date || format(new Date(), "yyyy-MM-dd"),
-          updated_by: getUpdatedBy(),
-          items: selectedInView.map((e) => ({
-            wage_id: e.wage_id,
-            user_id: e.user_id,
-            previous_daily_wage: e.current_daily_wage,
-            working_days_per_month: e.working_days_per_month,
-          })),
-        }),
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(json?.error || "Failed to update employee wages");
+      for (let i = 0; i < allItems.length; i += CHUNK_SIZE) {
+        const chunk = allItems.slice(i, i + CHUNK_SIZE);
+        const res = await fetch("/api/minimum-wage-update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            new_daily_wage: activeMinimum.daily_rate,
+            effective_date: effectiveDate,
+            updated_by: updatedBy,
+            items: chunk,
+          }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          totalFailed += chunk.length;
+          totalProcessed += chunk.length;
+          setUpdateProgress({
+            total: allItems.length,
+            processed: totalProcessed,
+            updated: totalUpdated,
+            failed: totalFailed,
+          });
+          if (i === 0 && !json) {
+            throw new Error("Failed to update employee wages");
+          }
+          continue;
+        }
+        const chunkUpdated = Number(json?.updated ?? chunk.length);
+        const chunkFailed = Number(json?.failed ?? 0);
+        totalUpdated += chunkUpdated;
+        totalFailed += chunkFailed;
+        totalProcessed += chunk.length;
+        setUpdateProgress({
+          total: allItems.length,
+          processed: totalProcessed,
+          updated: totalUpdated,
+          failed: totalFailed,
+        });
       }
-      const updatedCount = Number(json?.updated ?? selectedInView.length);
-      const failedCount = Number(json?.failed ?? 0);
-      toast.success(
-        `Updated ${updatedCount} employee${updatedCount === 1 ? "" : "s"} to ${formatPhp(activeMinimum.daily_rate)}${failedCount > 0 ? ` (${failedCount} failed)` : ""}.`
-      );
+
+      if (totalUpdated > 0) {
+        toast.success(
+          `Updated ${totalUpdated} employee${totalUpdated === 1 ? "" : "s"} to ${formatPhp(activeMinimum.daily_rate)}${totalFailed > 0 ? ` (${totalFailed} failed)` : ""}.`
+        );
+      } else {
+        toast.error("No employee wages were updated. Please try again.");
+      }
       setConfirmOpen(false);
       await loadData();
     } catch (err: unknown) {
@@ -255,6 +305,7 @@ export function MinimumWageUpdateModule() {
       toast.error(msg);
     } finally {
       setUpdating(false);
+      setUpdateProgress(null);
     }
   };
 
@@ -598,6 +649,55 @@ export function MinimumWageUpdateModule() {
               , and record wage proration logs if a matching payroll cutoff exists.
             </AlertDialogDescription>
           </AlertDialogHeader>
+
+          {updating && updateProgress && (
+            <div className="space-y-2 rounded-lg border bg-muted/30 p-3.5">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span className="text-foreground">Updating employee wages...</span>
+                <span className="font-mono tabular-nums text-emerald-700">
+                  {updateProgress.processed} / {updateProgress.total} (
+                  {updateProgress.total > 0
+                    ? Math.round((updateProgress.processed / updateProgress.total) * 100)
+                    : 0}
+                  %)
+                </span>
+              </div>
+              <div
+                className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={updateProgress.total}
+                aria-valuenow={updateProgress.processed}
+              >
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all duration-300 ease-out"
+                  style={{
+                    width: `${
+                      updateProgress.total > 0
+                        ? Math.min(
+                            100,
+                            Math.round((updateProgress.processed / updateProgress.total) * 100)
+                          )
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>Please keep this window open until finished.</span>
+                <span className="tabular-nums">
+                  Updated: <strong className="text-emerald-700">{updateProgress.updated}</strong>
+                  {updateProgress.failed > 0 && (
+                    <>
+                      {" • "}
+                      Failed: <strong className="text-destructive">{updateProgress.failed}</strong>
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
+
           <AlertDialogFooter>
             <AlertDialogCancel disabled={updating}>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -609,7 +709,11 @@ export function MinimumWageUpdateModule() {
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
             >
               {updating && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
-              {updating ? "Updating Wages..." : "Confirm Bulk Update"}
+              {updating && updateProgress
+                ? `Updating (${updateProgress.processed}/${updateProgress.total})...`
+                : updating
+                  ? "Updating Wages..."
+                  : "Confirm Bulk Update"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
