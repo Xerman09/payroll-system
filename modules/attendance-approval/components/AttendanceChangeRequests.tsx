@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { format, isValid, parseISO } from "date-fns";
-import { Search, Eye, EyeOff, RefreshCw, FileEdit, Inbox } from "lucide-react";
+import { Search, Eye, EyeOff, RefreshCw, FileEdit, Inbox, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -54,6 +54,7 @@ export function AttendanceChangeRequests({
   const [showResolved, setShowResolved] = useState(false);
   const [requests, setRequests] = useState<AttendanceChangeRequestWithUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
   const [selectedRequest, setSelectedRequest] =
     useState<AttendanceChangeRequestWithUser | null>(null);
 
@@ -63,6 +64,7 @@ export function AttendanceChangeRequests({
       const status = showResolved ? "all" : "pending";
       const response = await fetchChangeRequests(status);
       setRequests(response.data || []);
+      setUnavailableReason(response.unavailable ? response.unavailableReason || "Collection not configured in Directus." : null);
       onPendingCountChange?.(response.pendingCount);
     } catch (err: unknown) {
       const msg =
@@ -189,6 +191,22 @@ export function AttendanceChangeRequests({
       </div>
 
       {/* Table */}
+      {unavailableReason && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
+          <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <div className="space-y-1">
+            <p className="font-semibold">Attendance Change Requests Not Enabled in Directus</p>
+            <p className="text-xs leading-relaxed opacity-90">
+              {unavailableReason} Grant Read/Update permissions (or create the{" "}
+              <code className="font-mono bg-amber-500/20 px-1 rounded">attendance_change_request</code>{" "}
+              and{" "}
+              <code className="font-mono bg-amber-500/20 px-1 rounded">attendance_change_request_files</code>{" "}
+              collections) in Directus to enable this tab.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-md border overflow-x-auto">
         {isLoading ? (
           <div className="h-56 flex flex-col items-center justify-center text-muted-foreground">
