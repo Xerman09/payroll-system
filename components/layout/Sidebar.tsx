@@ -312,6 +312,10 @@ function Sidebar() {
                 title: "Employee Salaries",
                 href: `/unified/employee-salary/${userId}`,
               },
+              {
+                title: "Change Request Approval",
+                href: `/unified/change-requests/${userId}`,
+              },
             ]
           }
         ],
