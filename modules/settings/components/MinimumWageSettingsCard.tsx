@@ -42,15 +42,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  type MinimumWageEntry,
+  getEntrySettingKey,
+  parseMinimumWageRows,
+  resolveActiveMinimumWage,
+  serializeMinimumWageEntry,
+  sortMinimumWageEntriesDesc,
+} from "@/lib/minimum-wage";
 
-export interface MinimumWageEntry {
-  id: string;
-  daily_rate: number;
-  effective_date: string; // YYYY-MM-DD
-  region: string;
-  remarks: string;
-  created_at: string;
-}
+export type { MinimumWageEntry };
 
 type GeneralSettingRow = {
   setting_key: string;
@@ -75,20 +76,6 @@ function formatPhp(amount: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-}
-
-function sortEntriesDesc(list: MinimumWageEntry[]): MinimumWageEntry[] {
-  return [...list].sort((a, b) => {
-    const cmp = b.effective_date.localeCompare(a.effective_date);
-    if (cmp !== 0) return cmp;
-    return b.created_at.localeCompare(a.created_at);
-  });
-}
-
-function resolveActiveEntry(list: MinimumWageEntry[], todayYmd: string): MinimumWageEntry | null {
-  const sorted = sortEntriesDesc(list);
-  const effective = sorted.find((e) => e.effective_date && e.effective_date <= todayYmd);
-  return effective ?? sorted[0] ?? null;
 }
 
 export function MinimumWageSettingsCard() {
@@ -123,53 +110,8 @@ export function MinimumWageSettingsCard() {
       }
 
       const rows: GeneralSettingRow[] = Array.isArray(json?.data) ? json.data : [];
-      const map = new Map<string, string>();
-      for (const r of rows) {
-        if (r.setting_key) map.set(r.setting_key, String(r.setting_value ?? ""));
-      }
-
-      let parsedHistory: MinimumWageEntry[] = [];
-      const rawHistory = map.get("payroll_minimum_wage_history");
-      if (rawHistory) {
-        try {
-          const arr = JSON.parse(rawHistory);
-          if (Array.isArray(arr)) {
-            parsedHistory = arr
-              .filter((x) => x && typeof x === "object" && Number.isFinite(Number(x.daily_rate)))
-              .map((x) => ({
-                id: String(x.id || `${x.effective_date}-${x.daily_rate}`),
-                daily_rate: Number(x.daily_rate),
-                effective_date: String(x.effective_date || ""),
-                region: String(x.region || ""),
-                remarks: String(x.remarks || ""),
-                created_at: String(x.created_at || new Date().toISOString()),
-              }));
-          }
-        } catch {
-          parsedHistory = [];
-        }
-      }
-
-      // If history is empty but scalar daily rate exists (> 0), hydrate one entry
-      if (parsedHistory.length === 0) {
-        const scalarRate = parseFloat(map.get("payroll_minimum_wage_daily") || "0");
-        const scalarDate = map.get("payroll_minimum_wage_effective_date") || "";
-        const scalarRegion = map.get("payroll_minimum_wage_region") || "";
-        if (Number.isFinite(scalarRate) && scalarRate > 0) {
-          parsedHistory = [
-            {
-              id: `legacy-${scalarDate || todayYmd}`,
-              daily_rate: scalarRate,
-              effective_date: scalarDate || todayYmd,
-              region: scalarRegion,
-              remarks: "",
-              created_at: new Date().toISOString(),
-            },
-          ];
-        }
-      }
-
-      setEntries(sortEntriesDesc(parsedHistory));
+      const parsedHistory = parseMinimumWageRows(rows, todayYmd);
+      setEntries(parsedHistory);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load minimum wage setup";
       toast.error(msg);
@@ -183,39 +125,51 @@ export function MinimumWageSettingsCard() {
   }, [loadMinimumWage]);
 
   const activeEntry = useMemo(
-    () => resolveActiveEntry(entries, todayYmd),
+    () => resolveActiveMinimumWage(entries, todayYmd),
     [entries, todayYmd]
   );
 
-  const persistEntries = async (nextEntries: MinimumWageEntry[], successMsg: string) => {
-    const sorted = sortEntriesDesc(nextEntries);
-    const active = resolveActiveEntry(sorted, todayYmd);
+  const persistEntries = async (
+    nextEntries: MinimumWageEntry[],
+    successMsg: string,
+    deletedId?: string
+  ) => {
+    const sorted = sortMinimumWageEntriesDesc(nextEntries);
+    const active = resolveActiveMinimumWage(sorted, todayYmd);
 
     setSaving(true);
     try {
+      const items: Array<{ setting_key: string; setting_value: string }> = [
+        {
+          setting_key: "payroll_minimum_wage_daily",
+          setting_value: active ? active.daily_rate.toFixed(2) : "0",
+        },
+        {
+          setting_key: "payroll_minimum_wage_effective_date",
+          setting_value: active ? active.effective_date : "",
+        },
+        {
+          setting_key: "payroll_minimum_wage_region",
+          setting_value: active ? active.region.slice(0, 100) : "",
+        },
+        // Reset legacy array key so old entries never resurrect or overflow VARCHAR(255)
+        {
+          setting_key: "payroll_minimum_wage_history",
+          setting_value: "[]",
+        },
+        // Persist each minimum wage entry in its own row (well under 255 chars each)
+        ...sorted.map((entry) => ({
+          setting_key: getEntrySettingKey(entry.id),
+          setting_value: serializeMinimumWageEntry(entry),
+        })),
+      ];
+
+      const deleteKeys = deletedId ? [getEntrySettingKey(deletedId)] : [];
+
       const res = await fetch("/api/general-settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: [
-            {
-              setting_key: "payroll_minimum_wage_daily",
-              setting_value: active ? active.daily_rate.toFixed(2) : "0",
-            },
-            {
-              setting_key: "payroll_minimum_wage_effective_date",
-              setting_value: active ? active.effective_date : "",
-            },
-            {
-              setting_key: "payroll_minimum_wage_region",
-              setting_value: active ? active.region : "",
-            },
-            {
-              setting_key: "payroll_minimum_wage_history",
-              setting_value: JSON.stringify(sorted),
-            },
-          ],
-        }),
+        body: JSON.stringify({ items, deleteKeys }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
@@ -296,7 +250,7 @@ export function MinimumWageSettingsCard() {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     const next = entries.filter((item) => item.id !== deleteTarget.id);
-    await persistEntries(next, "Minimum wage entry deleted.");
+    await persistEntries(next, "Minimum wage entry deleted.", deleteTarget.id);
     setDeleteTarget(null);
   };
 

@@ -149,19 +149,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
     }
 
-    // Support either single { setting_key, setting_value } or batch [{ setting_key, setting_value }]
+    // Support either single { setting_key, setting_value } or batch { items: [...], deleteKeys?: [...] }
     const items: Array<{ setting_key: string; setting_value: string }> = Array.isArray(body)
       ? body
       : body.items && Array.isArray(body.items)
       ? body.items
-      : [body];
+      : body.setting_key
+      ? [body]
+      : [];
 
-    if (items.length === 0) {
+    const deleteKeys: string[] = Array.isArray(body?.deleteKeys)
+      ? body.deleteKeys.map((k: unknown) => String(k || "").trim()).filter(Boolean)
+      : [];
+
+    if (items.length === 0 && deleteKeys.length === 0) {
       return NextResponse.json({ error: "No settings provided" }, { status: 400 });
     }
 
     // 1. Fetch current settings to check existing IDs
-    const listUrl = buildUrl(config.apiBase, "/items/general_setting?limit=250");
+    const listUrl = buildUrl(config.apiBase, "/items/general_setting?limit=500");
     const getHeaders = buildForwardHeaders(req, config);
     const listRes = await fetch(listUrl, {
       method: "GET",
@@ -181,7 +187,14 @@ export async function POST(req: NextRequest) {
     }
 
     const jsonHeaders = buildForwardHeaders(req, config, { contentType: "application/json" });
-    const results = [];
+    const results: Array<{
+      key: string;
+      id?: number;
+      action: string;
+      ok: boolean;
+      error?: string;
+      data?: unknown;
+    }> = [];
 
     const nowIso = new Date().toISOString();
 
@@ -204,7 +217,16 @@ export async function POST(req: NextRequest) {
           }),
         });
         const patchData = await patchRes.json().catch(() => null);
-        results.push({ key, id: existingId, action: "updated", ok: patchRes.ok, data: patchData?.data });
+        results.push({
+          key,
+          id: existingId,
+          action: "updated",
+          ok: patchRes.ok,
+          error: patchRes.ok
+            ? undefined
+            : patchData?.errors?.[0]?.message || `Directus PATCH failed (${patchRes.status})`,
+          data: patchData?.data,
+        });
       } else {
         // Insert new setting
         const postUrl = buildUrl(config.apiBase, "/items/general_setting");
@@ -219,8 +241,60 @@ export async function POST(req: NextRequest) {
           }),
         });
         const postData = await postRes.json().catch(() => null);
-        results.push({ key, action: "created", ok: postRes.ok, data: postData?.data });
+        results.push({
+          key,
+          action: "created",
+          ok: postRes.ok,
+          error: postRes.ok
+            ? undefined
+            : postData?.errors?.[0]?.message || `Directus POST failed (${postRes.status})`,
+          data: postData?.data,
+        });
       }
+    }
+
+    for (const key of deleteKeys) {
+      const existingId = existingMap.get(key);
+      if (!existingId) continue;
+
+      const deleteUrl = buildUrl(config.apiBase, `/items/general_setting/${existingId}`);
+      const delRes = await fetch(deleteUrl, {
+        method: "DELETE",
+        headers: getHeaders,
+      });
+
+      if (delRes.ok) {
+        results.push({ key, id: existingId, action: "deleted", ok: true });
+      } else {
+        // Fallback: clear the value so parser ignores it if DELETE permission is not granted
+        const patchRes = await fetch(deleteUrl, {
+          method: "PATCH",
+          headers: jsonHeaders,
+          body: JSON.stringify({ setting_value: "", updated_at: nowIso }),
+        });
+        const patchData = await patchRes.json().catch(() => null);
+        results.push({
+          key,
+          id: existingId,
+          action: "cleared",
+          ok: patchRes.ok,
+          error: patchRes.ok
+            ? undefined
+            : patchData?.errors?.[0]?.message || `Directus clear failed (${patchRes.status})`,
+        });
+      }
+    }
+
+    const failed = results.filter((r) => !r.ok);
+    if (failed.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: failed.map((f) => `${f.key}: ${f.error || "Save failed"}`).join("; "),
+          results,
+        },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({ success: true, results });
