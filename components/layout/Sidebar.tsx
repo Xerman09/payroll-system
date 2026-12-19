@@ -289,9 +289,14 @@ function Sidebar() {
         panel: "Unified",
         items: [
           {
+            title: "Attendance Approval",
+            href: `/unified/attendance-approval/${userId}`,
+            icon: <ClipboardCheck size={18} />,
+          },
+          {
             title: "Change Request Approval",
             href: `/unified/change-requests/${userId}`,
-            icon: <ClipboardCheck size={18} />,
+            icon: <FileSearch size={18} />,
           },
           {
             title: "Overtime Approval",
