@@ -12,6 +12,7 @@ import { useColorTheme, ThemeColor } from "@/providers/ColorThemeProvider";
 import { useSidebar } from "@/providers/SidebarProvider";
 import { HueWheel } from "./components/HueWheel";
 import { PayrollGeneralSettingsPanel } from "./components/PayrollGeneralSettingsPanel";
+import { MinimumWageSettingsCard } from "./components/MinimumWageSettingsCard";
 import { 
   Keyboard, 
   Palette, 
@@ -626,6 +627,7 @@ export function SettingsModule() {
 
         {/* Payroll General Settings Tab */}
         <TabsContent value="payroll-settings" className="outline-none space-y-6">
+          <MinimumWageSettingsCard />
           <PayrollGeneralSettingsPanel />
         </TabsContent>
       </Tabs>
