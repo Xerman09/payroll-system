@@ -294,6 +294,11 @@ function Sidebar() {
             icon: <ClipboardCheck size={18} />,
           },
           {
+            title: "Overtime Approval",
+            href: `/unified/overtime-approval/${userId}`,
+            icon: <Clock size={18} />,
+          },
+          {
             title: "Unified Reports",
             href: "#",
             icon: <Layers size={18} />,
