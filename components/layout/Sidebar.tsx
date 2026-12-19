@@ -283,6 +283,16 @@ function Sidebar() {
               }
             ]
           },
+        ],
+      },
+      {
+        panel: "Unified",
+        items: [
+          {
+            title: "Change Request Approval",
+            href: `/unified/change-requests/${userId}`,
+            icon: <ClipboardCheck size={18} />,
+          },
           {
             title: "Unified Reports",
             href: "#",
@@ -312,12 +322,8 @@ function Sidebar() {
                 title: "Employee Salaries",
                 href: `/unified/employee-salary/${userId}`,
               },
-              {
-                title: "Change Request Approval",
-                href: `/unified/change-requests/${userId}`,
-              },
             ]
-          }
+          },
         ],
       },
       {
