@@ -299,6 +299,11 @@ function Sidebar() {
             icon: <Clock size={18} />,
           },
           {
+            title: "Leave Approval",
+            href: `/unified/leave-approval/${userId}`,
+            icon: <Calendar size={18} />,
+          },
+          {
             title: "Unified Reports",
             href: "#",
             icon: <Layers size={18} />,
