@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
           const pendingCountArr = pendingCountJson?.data as Array<{ count?: string | number }> | undefined;
           const pendingCount = Number(
             pendingCountArr?.[0]?.count ??
-              requests.filter((r) => String(r.status || "").toLowerCase() === "pending").length
+            requests.filter((r) => String(r.status || "").toLowerCase() === "pending").length
           );
 
           if (requests.length === 0) {
