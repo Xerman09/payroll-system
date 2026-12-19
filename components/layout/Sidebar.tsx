@@ -304,6 +304,11 @@ function Sidebar() {
             icon: <Calendar size={18} />,
           },
           {
+            title: "Undertime Approval",
+            href: `/unified/undertime-approval/${userId}`,
+            icon: <CheckCircle2 size={18} />,
+          },
+          {
             title: "Unified Reports",
             href: "#",
             icon: <Layers size={18} />,
