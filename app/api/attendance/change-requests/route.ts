@@ -29,9 +29,11 @@ export async function GET(req: NextRequest) {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(
+        const err = new Error(
           json?.errors?.[0]?.message || `Directus API Error: ${res.status} ${res.statusText}`
-        );
+        ) as Error & { status?: number };
+        err.status = res.status;
+        throw err;
       }
       return json;
     };
@@ -48,9 +50,30 @@ export async function GET(req: NextRequest) {
         : "";
 
     // 1. Fetch change requests across all departments (admin side — no department/role restriction)
-    const response = await directusFetch(
-      `/items/attendance_change_request?${statusFilter}limit=${limit}&offset=${offset}&sort=-date_created&fields=*`
-    );
+    let response: { data?: Array<Record<string, unknown>> } | null = null;
+    try {
+      response = await directusFetch(
+        `/items/attendance_change_request?${statusFilter}limit=${limit}&offset=${offset}&sort=-date_created&fields=*`
+      );
+    } catch (fetchErr: unknown) {
+      const errObj = fetchErr as Error & { status?: number };
+      const msg = errObj?.message || "";
+      if (
+        errObj?.status === 403 ||
+        errObj?.status === 404 ||
+        msg.toLowerCase().includes("permission to access collection") ||
+        msg.toLowerCase().includes("does not exist")
+      ) {
+        return NextResponse.json({
+          data: [],
+          total: 0,
+          pendingCount: 0,
+          unavailable: true,
+          unavailableReason: `Directus (${config.name}) does not have collection "attendance_change_request" created or accessible for the current token/Public role.`,
+        });
+      }
+      throw fetchErr;
+    }
 
     const changeRequests: Array<Record<string, unknown>> = Array.isArray(response?.data)
       ? response.data

@@ -156,7 +156,13 @@ export async function submitApproval(
 export async function fetchChangeRequests(
   status: "pending" | "all" | "approved" | "rejected" = "pending",
   limit = 100
-): Promise<{ data: AttendanceChangeRequestWithUser[]; total: number; pendingCount: number }> {
+): Promise<{
+  data: AttendanceChangeRequestWithUser[];
+  total: number;
+  pendingCount: number;
+  unavailable?: boolean;
+  unavailableReason?: string;
+}> {
   const sp = new URLSearchParams({
     status,
     limit: String(limit),
@@ -172,6 +178,8 @@ export async function fetchChangeRequests(
     data: Array.isArray(json?.data) ? json.data : [],
     total: Number(json?.total ?? 0),
     pendingCount: Number(json?.pendingCount ?? 0),
+    unavailable: Boolean(json?.unavailable),
+    unavailableReason: typeof json?.unavailableReason === "string" ? json.unavailableReason : undefined,
   };
 }
 
