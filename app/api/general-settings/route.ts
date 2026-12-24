@@ -22,6 +22,7 @@ const DEFAULT_PAYROLL_RATE_SETTINGS: ReadonlyArray<{ setting_key: string; settin
   { setting_key: "payroll_ot_incremental_minutes", setting_value: "30" },
   { setting_key: "payroll_max_working_hours", setting_value: "12" },
   { setting_key: "payroll_variance_threshold_pct", setting_value: "10" },
+  { setting_key: "payroll_special_holiday_no_work_policy", setting_value: "no_work_no_pay" },
   { setting_key: "payroll_minimum_wage_daily", setting_value: "0" },
   { setting_key: "payroll_minimum_wage_effective_date", setting_value: "" },
   { setting_key: "payroll_minimum_wage_region", setting_value: "" },

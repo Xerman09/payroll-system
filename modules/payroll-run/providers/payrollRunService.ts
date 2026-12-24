@@ -1196,6 +1196,7 @@ export async function loadWorkspace(args: {
     incrementalOtMinutes: 1,
     maxWorkingHours: 0,
     varianceThresholdPct: 10,
+    specialHolidayNoWorkPolicy: "no_work_no_pay",
   };
 
   try {
@@ -1236,6 +1237,10 @@ export async function loadWorkspace(args: {
         incrementalOtMinutes: sMap.get("payroll_ot_incremental_minutes") ?? 1,
         maxWorkingHours: sMap.get("payroll_max_working_hours") ?? 0,
         varianceThresholdPct: sMap.get("payroll_variance_threshold_pct") ?? 10,
+        specialHolidayNoWorkPolicy:
+          strMap.get("payroll_special_holiday_no_work_policy") === "paid_if_present_before"
+            ? "paid_if_present_before"
+            : "no_work_no_pay",
       };
     }
   } catch (err) {

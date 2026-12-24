@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Calendar,
   Clock,
+  Database,
   Loader2,
   Moon,
   Percent,
@@ -68,6 +69,7 @@ interface PayrollPercentageFormState {
   payroll_ot_incremental_minutes: string;
   payroll_max_working_hours: string;
   payroll_variance_threshold_pct: string;
+  payroll_special_holiday_no_work_policy: string;
 }
 
 const MULTIPLIER_KEYS = new Set<keyof PayrollPercentageFormState>([
@@ -90,6 +92,10 @@ const TIME_KEYS = new Set<keyof PayrollPercentageFormState>([
   "payroll_night_diff_end_time",
 ]);
 
+const POLICY_KEYS = new Set<keyof PayrollPercentageFormState>([
+  "payroll_special_holiday_no_work_policy",
+]);
+
 const DOLE_PCT_DEFAULTS: PayrollPercentageFormState = {
   payroll_overtime_rate: "125",
   payroll_ot_rate_rest_day: "169",
@@ -109,6 +115,7 @@ const DOLE_PCT_DEFAULTS: PayrollPercentageFormState = {
   payroll_ot_incremental_minutes: "30",
   payroll_max_working_hours: "12",
   payroll_variance_threshold_pct: "10",
+  payroll_special_holiday_no_work_policy: "no_work_no_pay",
 };
 
 const FLAT_PCT_PRESET: PayrollPercentageFormState = {
@@ -130,6 +137,7 @@ const FLAT_PCT_PRESET: PayrollPercentageFormState = {
   payroll_ot_incremental_minutes: "30",
   payroll_max_working_hours: "0",
   payroll_variance_threshold_pct: "10",
+  payroll_special_holiday_no_work_policy: "no_work_no_pay",
 };
 
 const LGU_PCT_PRESET: PayrollPercentageFormState = {
@@ -151,6 +159,7 @@ const LGU_PCT_PRESET: PayrollPercentageFormState = {
   payroll_ot_incremental_minutes: "30",
   payroll_max_working_hours: "12",
   payroll_variance_threshold_pct: "10",
+  payroll_special_holiday_no_work_policy: "no_work_no_pay",
 };
 
 function decimalToPctString(raw: string): string {
@@ -259,6 +268,7 @@ const BASE_PREMIUM_FIELDS: RateFieldConfig[] = [
 export function PayrollGeneralSettingsPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [seedingAll, setSeedingAll] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [savedForm, setSavedForm] = useState<PayrollPercentageFormState>({ ...DOLE_PCT_DEFAULTS });
   const [form, setForm] = useState<PayrollPercentageFormState>({ ...DOLE_PCT_DEFAULTS });
@@ -326,6 +336,44 @@ export function PayrollGeneralSettingsPanel() {
     setPresetDialog(null);
   }
 
+  async function handleSeedAllDatabases() {
+    setSeedingAll(true);
+    try {
+      const res = await fetch("/api/general-settings/seed-all", { method: "POST" });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to seed general_setting keys");
+      }
+      const results: Array<{
+        name: string;
+        ok: boolean;
+        seededCount: number;
+        error?: string | null;
+      }> = Array.isArray(json?.results) ? json.results : [];
+      const okCount = results.filter((r) => r.ok).length;
+      const failed = results.filter((r) => !r.ok);
+      const totalSeeded = Number(json?.totalSeeded ?? 0);
+
+      if (okCount > 0) {
+        toast.success(
+          `Seeded ${totalSeeded} missing key${totalSeeded === 1 ? "" : "s"} across ${okCount}/${results.length} database${results.length === 1 ? "" : "s"}.`
+        );
+      }
+      if (failed.length > 0) {
+        toast.error(
+          `${failed.length} database${failed.length === 1 ? "" : "s"} unreachable: ${failed
+            .map((f) => f.name)
+            .join(", ")}`
+        );
+      }
+      await loadSettings();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to seed databases");
+    } finally {
+      setSeedingAll(false);
+    }
+  }
+
   async function handleSave() {
     // Validate numeric and time values
     for (const [rawKey, rawValue] of Object.entries(form)) {
@@ -333,6 +381,13 @@ export function PayrollGeneralSettingsPanel() {
       if (TIME_KEYS.has(key)) {
         if (!rawValue || !rawValue.includes(":")) {
           toast.error(`Please enter a valid time for ${key}.`);
+          return;
+        }
+        continue;
+      }
+      if (POLICY_KEYS.has(key)) {
+        if (rawValue !== "no_work_no_pay" && rawValue !== "paid_if_present_before") {
+          toast.error("Please select a valid Special Non-Working Holiday policy.");
           return;
         }
         continue;
@@ -415,6 +470,21 @@ export function PayrollGeneralSettingsPanel() {
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => void handleSeedAllDatabases()}
+              disabled={saving || seedingAll}
+              title="Insert any missing payroll general_setting keys into all configured databases without overwriting existing values"
+            >
+              {seedingAll ? (
+                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <Database className="h-4 w-4 mr-1.5 text-blue-600" />
+              )}
+              {seedingAll ? "Seeding..." : "Seed All Databases"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setPresetDialog("dole")}
               disabled={saving}
             >
@@ -490,6 +560,90 @@ export function PayrollGeneralSettingsPanel() {
               );
             })}
           </div>
+
+          <Separator className="my-5" />
+
+          {/* Special Non-Working Holiday Unworked Policy */}
+          <div className="space-y-3">
+            <div>
+              <Label className="text-sm font-semibold">
+                Special Non-Working Holiday Policy (No Work)
+              </Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Choose how employees who do <span className="font-medium">not</span> work on a Special Non-Working Holiday are paid. Employees who work on the holiday always receive the configured Special Holiday Work rate ({form.payroll_base_rate_special_holiday || "130"}%).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  handleChange("payroll_special_holiday_no_work_policy", "no_work_no_pay")
+                }
+                className={`text-left p-4 rounded-xl border transition-all ${
+                  form.payroll_special_holiday_no_work_policy !== "paid_if_present_before"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 hover:border-primary/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">No Work, No Pay</span>
+                  <Badge
+                    variant={
+                      form.payroll_special_holiday_no_work_policy !== "paid_if_present_before"
+                        ? "default"
+                        : "secondary"
+                    }
+                    className="text-[10px]"
+                  >
+                    DOLE Default
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                  Unworked Special Non-Working Holidays are <strong className="text-foreground">unpaid (0%)</strong>. Only employees who report to work receive{" "}
+                  <strong className="text-foreground">
+                    {form.payroll_base_rate_special_holiday || "130"}%
+                  </strong>{" "}
+                  of their daily rate.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleChange("payroll_special_holiday_no_work_policy", "paid_if_present_before")
+                }
+                className={`text-left p-4 rounded-xl border transition-all ${
+                  form.payroll_special_holiday_no_work_policy === "paid_if_present_before"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 hover:border-primary/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">
+                    100% Pay if Present on Last Working Day
+                  </span>
+                  <Badge
+                    variant={
+                      form.payroll_special_holiday_no_work_policy === "paid_if_present_before"
+                        ? "default"
+                        : "secondary"
+                    }
+                    className="text-[10px]"
+                  >
+                    Company Policy
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                  Unworked employees who worked on the <strong className="text-foreground">last working day</strong> before the holiday receive{" "}
+                  <strong className="text-foreground">100%</strong> daily pay (0% if absent). Employees who work on the holiday receive{" "}
+                  <strong className="text-foreground">
+                    {form.payroll_base_rate_special_holiday || "130"}%
+                  </strong>.
+                </p>
+              </button>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -539,6 +693,90 @@ export function PayrollGeneralSettingsPanel() {
                 </div>
               );
             })}
+          </div>
+
+          <Separator className="my-5" />
+
+          {/* Special Non-Working Holiday Unworked Policy */}
+          <div className="space-y-3">
+            <div>
+              <Label className="text-sm font-semibold">
+                Special Non-Working Holiday Policy (No Work)
+              </Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Choose how employees who do <span className="font-medium">not</span> work on a Special Non-Working Holiday are paid. Employees who work on the holiday always receive the configured Special Holiday Work rate ({form.payroll_base_rate_special_holiday || "130"}%).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  handleChange("payroll_special_holiday_no_work_policy", "no_work_no_pay")
+                }
+                className={`text-left p-4 rounded-xl border transition-all ${
+                  form.payroll_special_holiday_no_work_policy !== "paid_if_present_before"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 hover:border-primary/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">No Work, No Pay</span>
+                  <Badge
+                    variant={
+                      form.payroll_special_holiday_no_work_policy !== "paid_if_present_before"
+                        ? "default"
+                        : "secondary"
+                    }
+                    className="text-[10px]"
+                  >
+                    DOLE Default
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                  Unworked Special Non-Working Holidays are <strong className="text-foreground">unpaid (0%)</strong>. Only employees who report to work receive{" "}
+                  <strong className="text-foreground">
+                    {form.payroll_base_rate_special_holiday || "130"}%
+                  </strong>{" "}
+                  of their daily rate.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleChange("payroll_special_holiday_no_work_policy", "paid_if_present_before")
+                }
+                className={`text-left p-4 rounded-xl border transition-all ${
+                  form.payroll_special_holiday_no_work_policy === "paid_if_present_before"
+                    ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                    : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 hover:border-primary/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">
+                    100% Pay if Present on Last Working Day
+                  </span>
+                  <Badge
+                    variant={
+                      form.payroll_special_holiday_no_work_policy === "paid_if_present_before"
+                        ? "default"
+                        : "secondary"
+                    }
+                    className="text-[10px]"
+                  >
+                    Company Policy
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                  Unworked employees who worked on the <strong className="text-foreground">last working day</strong> before the holiday receive{" "}
+                  <strong className="text-foreground">100%</strong> daily pay (0% if absent). Employees who work on the holiday receive{" "}
+                  <strong className="text-foreground">
+                    {form.payroll_base_rate_special_holiday || "130"}%
+                  </strong>.
+                </p>
+              </button>
+            </div>
           </div>
         </CardContent>
       </Card>
