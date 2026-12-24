@@ -27,6 +27,7 @@ export type OvertimeRateSettings = {
   incrementalOtMinutes?: number;
   maxWorkingHours?: number;
   varianceThresholdPct?: number;
+  specialHolidayNoWorkPolicy?: "no_work_no_pay" | "paid_if_present_before";
 };
 
 export type ManualEntryType = "EARNING" | "DEDUCTION";

@@ -235,7 +235,7 @@ function toHolidayFlag(h?: HolidayInfo | null): HolidayFlag {
   if (!h) return "NONE";
   const t = String(h.type ?? "").toLowerCase();
   if (t === "regular") return "REGULAR";
-  if (t === "special") return "SPECIAL";
+  if (t === "special" || t === "special_non_working" || t.includes("special")) return "SPECIAL";
   if (t === "company") return "SPECIAL";
   return "NONE";
 }
@@ -259,6 +259,7 @@ export type OvertimeRateSettings = {
   incrementalOtMinutes?: number;
   maxWorkingHours?: number;
   varianceThresholdPct?: number;
+  specialHolidayNoWorkPolicy?: "no_work_no_pay" | "paid_if_present_before";
 };
 
 /**
@@ -1168,11 +1169,20 @@ export function computeEmployeeLine(args: ComputeArgs): PayrollComputedLine {
   nightDiffAmount = round2(nightDiffAmount);
 
   // unworked holidays
-  // ✅ Special holidays = no work no pay (only regular holidays get unworked pay)
+  // ✅ Special holidays follow `payroll_special_holiday_no_work_policy`:
+  //    - "no_work_no_pay" (default): only regular holidays get unworked pay
+  //    - "paid_if_present_before": unworked special non-working holidays pay 100% if present on last_working_day
   // ✅ paid_holiday=0 → employee is never eligible for unworked holiday pay
+  const payUnworkedSpecialHoliday =
+    args.overtimeRates?.specialHolidayNoWorkPolicy === "paid_if_present_before";
+
   holidayMap.forEach((h, date) => {
     if (!paidHoliday) return;
-    if (h.type === "special" || h.type === "company") return;
+    const isSpecialHoliday =
+      h.type === "special" ||
+      h.type === "company" ||
+      String(h.type ?? "").toLowerCase().includes("special");
+    if (isSpecialHoliday && !payUnworkedSpecialHoliday) return;
     if (!h.is_paid) return;
     if (!inRange(date, args.cutoffStart, args.cutoffEnd)) return;
     if (attendedHolidayDates.has(date)) return;
