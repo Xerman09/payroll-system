@@ -76,12 +76,12 @@ export default function LoginModule({ companyName, companyColor }: { companyName
               >
                 <div className="relative">
                   <div className="absolute -inset-1 rounded-xl bg-gradient-to-br from-cyan-500/40 to-purple-500/30 blur-sm" />
-                  <div className="relative w-12 h-12 rounded-xl bg-slate-900 border border-white/15 flex items-center justify-center">
+                  <div className="relative w-12 h-12 rounded-xl bg-white/95 border border-white/15 flex items-center justify-center p-1.5">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/vtc-logo.jpg" alt="VTC Logo" className="w-8 h-8 object-cover rounded-lg" />
+                    <img src="/images/payroll-logo.png" alt="VOS PAYROLL Logo" className="w-full h-full object-contain" />
                   </div>
                 </div>
-                <span className="text-white font-black uppercase tracking-widest text-sm italic">VTC</span>
+                <span className="text-white font-black uppercase tracking-widest text-sm italic">VOS PAYROLL</span>
               </motion.div>
 
               <motion.div
