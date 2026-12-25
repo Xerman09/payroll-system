@@ -117,7 +117,7 @@ function StatusBadge({ status }: { status?: string | null }) {
   );
 }
 
-export default function PayrollCheckingModule() {
+export default function PayrollCheckingModule({ embedded = false }: { embedded?: boolean } = {}) {
   const [runs, setRuns] = useState<PayrollRunHeader[]>([]);
   const [historyRuns, setHistoryRuns] = useState<PayrollRunHeader[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -314,9 +314,8 @@ export default function PayrollCheckingModule() {
 
   // --- Render Single Run Review View ---
   if (selectedRun) {
-    return (
-      <DashboardLayout>
-        <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    const reviewContent = (
+      <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-gray-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-gray-800 shadow-sm">
             <div className="flex items-center gap-3">
               <Button variant="outline" size="sm" onClick={() => setSelectedRun(null)}>
@@ -419,14 +418,13 @@ export default function PayrollCheckingModule() {
             </DialogContent>
           </Dialog>
         </div>
-      </DashboardLayout>
     );
+    return embedded ? reviewContent : <DashboardLayout>{reviewContent}</DashboardLayout>;
   }
 
   // --- Render Queue / List View ---
-  return (
-    <DashboardLayout>
-      <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+  const queueContent = (
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
         {/* Header Hero */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -558,8 +556,9 @@ export default function PayrollCheckingModule() {
           </TabsContent>
         </Tabs>
       </div>
-    </DashboardLayout>
   );
+
+  return embedded ? queueContent : <DashboardLayout>{queueContent}</DashboardLayout>;
 }
 
 // Sub-component for rendering clean tables

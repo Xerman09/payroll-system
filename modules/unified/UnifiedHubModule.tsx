@@ -45,6 +45,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Approvals & Dispatch",
   },
   {
+    title: "Payroll Checking",
+    description: "Review, verify, hold, or reject submitted payroll runs per company.",
+    href: "/unified/payroll-checking",
+    icon: FileSearch,
+    accent: "text-blue-600 bg-blue-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
     title: "Attendance Approval",
     description: "Approve daily and cutoff attendance logs across all connected entities.",
     href: "/unified/attendance-approval",
