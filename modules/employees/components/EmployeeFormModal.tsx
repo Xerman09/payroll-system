@@ -75,13 +75,13 @@ function resolveEmployeeAssetUrl(path?: string | null): string | null {
   if (!path) return null;
   const trimmed = String(path).trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith("http") || trimmed.startsWith("blob:") || trimmed.startsWith("data:")) {
+  if (trimmed.startsWith("blob:") || trimmed.startsWith("data:")) {
     return trimmed;
   }
   if (isUUID(trimmed)) {
     return `${ASSET_PROXY}/${trimmed}`;
   }
-  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return `${ASSET_PROXY}?path=${encodeURIComponent(trimmed)}`;
 }
 
 async function compressImageFile(file: File, preservePng = false): Promise<File> {
@@ -199,12 +199,14 @@ export default function EmployeeFormModal({
   // Media (Profile Image & Signature) State
   const [profileFile, setProfileFile] = useState<File | null>(null);
   const [profilePreview, setProfilePreview] = useState<string | null>(null);
+  const [profileLoadError, setProfileLoadError] = useState(false);
   const [profileRemoved, setProfileRemoved] = useState(false);
   const profileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [signatureMode, setSignatureMode] = useState<"upload" | "draw">("upload");
   const [signatureFile, setSignatureFile] = useState<File | null>(null);
   const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
+  const [signatureLoadError, setSignatureLoadError] = useState(false);
   const [signatureRemoved, setSignatureRemoved] = useState(false);
   const [hasDrawnSignature, setHasDrawnSignature] = useState(false);
   const signatureInputRef = useRef<HTMLInputElement | null>(null);
@@ -238,8 +240,10 @@ export default function EmployeeFormModal({
 
       // Reset media state
       setProfileFile(null);
+      setProfileLoadError(false);
       setProfileRemoved(false);
       setSignatureFile(null);
+      setSignatureLoadError(false);
       setSignatureRemoved(false);
       setSignatureMode("upload");
       setHasDrawnSignature(false);
@@ -456,6 +460,7 @@ export default function EmployeeFormModal({
       return;
     }
     setProfileFile(file);
+    setProfileLoadError(false);
     setProfileRemoved(false);
     setProfilePreview(URL.createObjectURL(file));
   };
@@ -479,6 +484,7 @@ export default function EmployeeFormModal({
       return;
     }
     setSignatureFile(file);
+    setSignatureLoadError(false);
     setSignatureRemoved(false);
     setHasDrawnSignature(false);
     setSignaturePreview(URL.createObjectURL(file));
@@ -878,11 +884,12 @@ export default function EmployeeFormModal({
                             <Label className="text-sm font-semibold">Profile Photo</Label>
                             <div className="flex items-center gap-4 rounded-xl border border-dashed bg-slate-50/70 dark:bg-slate-900/40 p-4">
                               <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-full border bg-white dark:bg-slate-900 flex items-center justify-center">
-                                {profilePreview ? (
+                                {profilePreview && !profileLoadError ? (
                                   // eslint-disable-next-line @next/next/no-img-element
                                   <img
                                     src={profilePreview}
                                     alt={summary.fullName}
+                                    onError={() => setProfileLoadError(true)}
                                     className="h-full w-full object-cover"
                                   />
                                 ) : (
@@ -999,15 +1006,18 @@ export default function EmployeeFormModal({
                             ) : (
                               <div className="flex items-center gap-4 rounded-xl border border-dashed bg-slate-50/70 dark:bg-slate-900/40 p-4">
                                 <div className="relative h-24 w-40 shrink-0 overflow-hidden rounded-lg border bg-white flex items-center justify-center p-2">
-                                  {signaturePreview ? (
+                                  {signaturePreview && !signatureLoadError ? (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img
                                       src={signaturePreview}
                                       alt="Employee Signature"
+                                      onError={() => setSignatureLoadError(true)}
                                       className="max-h-full max-w-full object-contain"
                                     />
                                   ) : (
-                                    <span className="text-xs text-slate-400">No signature</span>
+                                    <span className="text-xs text-slate-400 text-center">
+                                      {signatureLoadError ? "Image unavailable" : "No signature"}
+                                    </span>
                                   )}
                                 </div>
                                 <div className="min-w-0 flex-1 space-y-2">
