@@ -55,6 +55,16 @@ function Sidebar() {
   const [isApprovalsVisible, setIsApprovalsVisible] = React.useState(false);
   const [isHR, setIsHR] = React.useState(true);
   const [isGovernment, setIsGovernment] = React.useState(false);
+  const [isUnifiedMode, setIsUnifiedMode] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof document !== "undefined") {
+      const unified = document.cookie
+        .split(";")
+        .some((c) => c.trim() === "unified_mode=1");
+      setIsUnifiedMode(unified);
+    }
+  }, []);
 
   React.useEffect(() => {
     let active = true;
@@ -107,6 +117,87 @@ function Sidebar() {
   }, []);
 
   const menuItems = useMemo(() => {
+    if (isUnifiedMode) {
+      return [
+        {
+          panel: "Unified Workspace",
+          items: [
+            {
+              title: "Unified Hub",
+              href: "/unified",
+              icon: <Home size={18} />,
+            },
+            {
+              title: "Attendance Approval",
+              href: `/unified/attendance-approval/${userId}`,
+              icon: <ClipboardCheck size={18} />,
+            },
+            {
+              title: "Change Request Approval",
+              href: `/unified/change-requests/${userId}`,
+              icon: <FileSearch size={18} />,
+            },
+            {
+              title: "Overtime Approval",
+              href: `/unified/overtime-approval/${userId}`,
+              icon: <Clock size={18} />,
+            },
+            {
+              title: "Leave Approval",
+              href: `/unified/leave-approval/${userId}`,
+              icon: <Calendar size={18} />,
+            },
+            {
+              title: "Undertime Approval",
+              href: `/unified/undertime-approval/${userId}`,
+              icon: <CheckCircle2 size={18} />,
+            },
+            {
+              title: "Payslip Dispatch",
+              href: `/unified/payslip-dispatch/${userId}`,
+              icon: <Send size={18} />,
+            },
+          ],
+        },
+        {
+          panel: "Unified Reports",
+          items: [
+            {
+              title: "Unified Reports",
+              href: "#",
+              icon: <Layers size={18} />,
+              subItems: [
+                {
+                  title: "Payroll Status",
+                  href: `/unified/payroll-status/${userId}`,
+                },
+                {
+                  title: "Employee Cutoff Summary",
+                  href: `/unified/employee-cutoff/${userId}`,
+                },
+                {
+                  title: "13th Month Pay",
+                  href: `/unified/thirteenth-month/${userId}`,
+                },
+                {
+                  title: "Benefit Logs",
+                  href: `/unified/benefits-logs/${userId}`,
+                },
+                {
+                  title: "Leave Report",
+                  href: `/unified/leave-report/${userId}`,
+                },
+                {
+                  title: "Employee Salaries",
+                  href: `/unified/employee-salary/${userId}`,
+                },
+              ],
+            },
+          ],
+        },
+      ];
+    }
+
     const fullMenu = [
       {
         panel: "Overview",
@@ -400,7 +491,7 @@ function Sidebar() {
     }
 
     return fullMenu;
-  }, [userId, isApprovalsVisible, isHR, isCheckerVisible, isGovernment]);
+  }, [userId, isApprovalsVisible, isHR, isCheckerVisible, isGovernment, isUnifiedMode]);
 
   const toggleDropdown = (title: string) => {
     setOpenDropdowns((prev) =>

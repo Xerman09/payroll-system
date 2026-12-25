@@ -41,8 +41,22 @@ export function useLogin() {
       }
       toast.success("Login successful!");
 
+      const isUnifiedCookie =
+        typeof document !== "undefined" &&
+        document.cookie.split(";").some((c) => c.trim() === "unified_mode=1");
+      const nextParam =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("next")
+          : null;
+      const targetPath =
+        nextParam && nextParam.startsWith("/")
+          ? nextParam
+          : isUnifiedCookie
+            ? "/unified"
+            : "/dashboard";
+
       setTimeout(() => {
-        router.replace("/dashboard");
+        router.replace(targetPath);
       }, 300);
     } catch {
       toast.error("An error occurred. Please try again.");

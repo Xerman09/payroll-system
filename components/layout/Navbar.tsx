@@ -42,7 +42,15 @@ export default function Navbar() {
   };
 
   const [user, setUser] = useState<JWTPayload | null>(() => getLoggedUser());
-  const [companyName, setCompanyName] = useState(() => getCompanyById("dummy")?.name || COMPANIES[0]?.name || "Enterprise Resource Hub");
+  const [companyName, setCompanyName] = useState(() => {
+    if (
+      typeof document !== "undefined" &&
+      document.cookie.split(";").some((c) => c.trim() === "unified_mode=1")
+    ) {
+      return "Unified Workspace";
+    }
+    return getCompanyById("dummy")?.name || COMPANIES[0]?.name || "Enterprise Resource Hub";
+  });
 
   useEffect(() => {
     // Listen for storage changes in other tabs
@@ -57,6 +65,11 @@ export default function Navbar() {
       return null;
     };
     
+    const isUnified = getCookie("unified_mode") === "1";
+    if (isUnified) {
+      return () => window.removeEventListener("storage", handleStorage);
+    }
+
     // Fetch entities from API since env vars aren't available on client
     fetch("/api/entities")
       .then(res => res.json())
