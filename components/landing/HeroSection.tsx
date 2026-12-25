@@ -49,7 +49,7 @@ export function HeroSection() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/payroll-logo.png" alt="Payroll System Logo" className="w-full h-full object-contain" />
           </div>
-          <span className="text-xl font-black tracking-tighter text-white uppercase italic">VTC</span>
+          <span className="text-xl font-black tracking-tighter text-white uppercase italic">VOS PAYROLL</span>
         </div>
 
         <div className="hidden md:flex items-center gap-10">

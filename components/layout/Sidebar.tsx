@@ -485,10 +485,10 @@ function Sidebar() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/images/payroll-logo.png"
-                  alt="HR Payroll Logo"
+                  alt="VOS PAYROLL Logo"
                   className="h-8 w-8 shrink-0 object-contain"
                 />
-                <span>HR Payroll</span>
+                <span>VOS PAYROLL</span>
               </div>
             </div>
 
