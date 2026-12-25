@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { format, isValid, parseISO } from "date-fns";
 import {
   Dialog,
@@ -27,6 +27,10 @@ import {
   Lock,
   Plus,
   CheckCircle2,
+  ImagePlus,
+  PenLine,
+  Upload,
+  Eraser,
 } from "lucide-react";
 
 import type { Employee, Department, EmploymentStatus, BankName, UserBank } from "../types";
@@ -58,6 +62,94 @@ const PAYROLL_PRIMARY = "bg-persian-blue-800 hover:bg-persian-blue-700 text-whit
 const PAYROLL_OUTLINE =
   "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 " +
   "dark:bg-transparent dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-900/40";
+
+const UPLOAD_API = "/api/employees/upload";
+const ASSET_PROXY = "/api/employees/asset";
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+
+function isUUID(str: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+}
+
+function resolveEmployeeAssetUrl(path?: string | null): string | null {
+  if (!path) return null;
+  const trimmed = String(path).trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("http") || trimmed.startsWith("blob:") || trimmed.startsWith("data:")) {
+    return trimmed;
+  }
+  if (isUUID(trimmed)) {
+    return `${ASSET_PROXY}/${trimmed}`;
+  }
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
+async function compressImageFile(file: File, preservePng = false): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxDim = 1024;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      const outType = preservePng || file.type === "image/png" ? "image/png" : "image/jpeg";
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            resolve(file);
+            return;
+          }
+          const ext = outType === "image/png" ? ".png" : ".jpg";
+          const baseName = file.name.replace(/\.[^.]+$/, "") || "upload";
+          resolve(new File([blob], `${baseName}${ext}`, { type: outType }));
+        },
+        outType,
+        0.85
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
+async function uploadToDirectus(file: File, type: "profile" | "signature"): Promise<string> {
+  const compressed = await compressImageFile(file, type === "signature");
+  const fd = new FormData();
+  fd.append("file", compressed, compressed.name);
+  const res = await fetch(`${UPLOAD_API}?type=${type}`, {
+    method: "POST",
+    body: fd,
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.error || `Failed to upload ${type} image`);
+  }
+  const id = json?.data?.id;
+  if (!id) throw new Error("Directus did not return a file ID");
+  return String(id);
+}
 
 function formatDisplayDate(raw?: string | null): string {
   if (!raw) return "—";
@@ -104,6 +196,21 @@ export default function EmployeeFormModal({
   const [newBankId, setNewBankId] = useState("");
   const [newBankAcct, setNewBankAcct] = useState("");
 
+  // Media (Profile Image & Signature) State
+  const [profileFile, setProfileFile] = useState<File | null>(null);
+  const [profilePreview, setProfilePreview] = useState<string | null>(null);
+  const [profileRemoved, setProfileRemoved] = useState(false);
+  const profileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [signatureMode, setSignatureMode] = useState<"upload" | "draw">("upload");
+  const [signatureFile, setSignatureFile] = useState<File | null>(null);
+  const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
+  const [signatureRemoved, setSignatureRemoved] = useState(false);
+  const [hasDrawnSignature, setHasDrawnSignature] = useState(false);
+  const signatureInputRef = useRef<HTMLInputElement | null>(null);
+  const signatureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef(false);
+
   useEffect(() => {
     let mounted = true;
     setLoadingProvinces(true);
@@ -129,8 +236,18 @@ export default function EmployeeFormModal({
       setCities([]);
       setBarangays([]);
 
+      // Reset media state
+      setProfileFile(null);
+      setProfileRemoved(false);
+      setSignatureFile(null);
+      setSignatureRemoved(false);
+      setSignatureMode("upload");
+      setHasDrawnSignature(false);
+
       if (employee) {
         setFormData(employee);
+        setProfilePreview(resolveEmployeeAssetUrl(employee.user_image));
+        setSignaturePreview(resolveEmployeeAssetUrl(employee.signature));
       } else {
         setFormData({
           user_fname: "",
@@ -142,6 +259,8 @@ export default function EmployeeFormModal({
           is_employee: 1,
           is_deleted: 0,
         });
+        setProfilePreview(null);
+        setSignaturePreview(null);
       }
     }
   }, [open, employee]);
@@ -325,6 +444,136 @@ export default function EmployeeFormModal({
     }
   };
 
+  const handleProfileFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file (PNG, JPG, WebP).");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      toast.error("Profile photo must be 10MB or smaller.");
+      return;
+    }
+    setProfileFile(file);
+    setProfileRemoved(false);
+    setProfilePreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveProfileImage = () => {
+    setProfileFile(null);
+    setProfilePreview(null);
+    setProfileRemoved(true);
+    if (profileInputRef.current) profileInputRef.current.value = "";
+  };
+
+  const handleSignatureFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file for signature.");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      toast.error("Signature image must be 10MB or smaller.");
+      return;
+    }
+    setSignatureFile(file);
+    setSignatureRemoved(false);
+    setHasDrawnSignature(false);
+    setSignaturePreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveSignature = () => {
+    setSignatureFile(null);
+    setSignaturePreview(null);
+    setSignatureRemoved(true);
+    setHasDrawnSignature(false);
+    clearSignatureCanvas();
+    if (signatureInputRef.current) signatureInputRef.current.value = "";
+  };
+
+  const getCanvasCoords = (
+    e: React.PointerEvent<HTMLCanvasElement>,
+    canvas: HTMLCanvasElement
+  ) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (isReadOnly) return;
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    canvas.setPointerCapture(e.pointerId);
+    const { x, y } = getCanvasCoords(e, canvas);
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    isDrawingRef.current = true;
+    setHasDrawnSignature(true);
+    setSignatureRemoved(false);
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current || isReadOnly) return;
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const { x, y } = getCanvasCoords(e, canvas);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current) return;
+    isDrawingRef.current = false;
+    const canvas = signatureCanvasRef.current;
+    if (canvas && canvas.hasPointerCapture(e.pointerId)) {
+      canvas.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const clearSignatureCanvas = () => {
+    const canvas = signatureCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasDrawnSignature(false);
+  };
+
+  const exportCanvasFile = async (): Promise<File | null> => {
+    const canvas = signatureCanvasRef.current;
+    if (!canvas || !hasDrawnSignature) return null;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const hasPixels = imageData.data.some((v, idx) => idx % 4 === 3 && v > 0);
+    if (!hasPixels) return null;
+
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          reject(new Error("Failed to export signature pad"));
+          return;
+        }
+        resolve(new File([blob], "signature_pad.png", { type: "image/png" }));
+      }, "image/png");
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly) return;
@@ -346,11 +595,35 @@ export default function EmployeeFormModal({
 
     setSaving(true);
     try {
+      const payloadToSave: Partial<Employee> = { ...formData };
+
+      // 1. Handle Profile Photo upload / removal
+      if (profileFile) {
+        const uploadedProfileId = await uploadToDirectus(profileFile, "profile");
+        payloadToSave.user_image = uploadedProfileId;
+      } else if (profileRemoved) {
+        payloadToSave.user_image = null;
+      }
+
+      // 2. Handle Signature upload / drawn pad / removal
+      if (signatureMode === "draw" && hasDrawnSignature) {
+        const padFile = await exportCanvasFile();
+        if (padFile) {
+          const uploadedSigId = await uploadToDirectus(padFile, "signature");
+          payloadToSave.signature = uploadedSigId;
+        }
+      } else if (signatureFile) {
+        const uploadedSigId = await uploadToDirectus(signatureFile, "signature");
+        payloadToSave.signature = uploadedSigId;
+      } else if (signatureRemoved) {
+        payloadToSave.signature = null;
+      }
+
       if (employee?.user_id) {
-        await employeeApi.updateEmployee(employee.user_id, formData);
+        await employeeApi.updateEmployee(employee.user_id, payloadToSave);
         toast.success("Employee updated successfully");
       } else {
-        await employeeApi.createEmployee(formData);
+        await employeeApi.createEmployee(payloadToSave);
         toast.success("Employee created successfully");
       }
       onSaved();
@@ -583,8 +856,206 @@ export default function EmployeeFormModal({
 
                   {/* Right Content */}
                   <div className="min-w-0 overflow-x-hidden">
-                    {/* First Tab: Combined Employee Information (Basic + Contact & Address + Job & Employment) */}
+                    {/* First Tab: Combined Employee Information (Photo & Signature + Basic + Contact & Address + Job & Employment) */}
                     <TabsContent value="personal" className="mt-0 space-y-5">
+                      {/* Profile Photo & Signature Section */}
+                      <div className="rounded-xl border bg-white p-6 shadow-sm dark:bg-slate-950 space-y-5">
+                        <div>
+                          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
+                            <ImagePlus className="h-4 w-4 text-primary" />
+                            Profile Photo & Signature
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Uploaded to Directus (<code className="font-mono text-[11px]">profile_images</code> &{" "}
+                            <code className="font-mono text-[11px]">employee_signatures</code>) on save. Max 10MB.
+                          </p>
+                        </div>
+                        <Separator />
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                          {/* Profile Photo Upload */}
+                          <div className="space-y-3">
+                            <Label className="text-sm font-semibold">Profile Photo</Label>
+                            <div className="flex items-center gap-4 rounded-xl border border-dashed bg-slate-50/70 dark:bg-slate-900/40 p-4">
+                              <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-full border bg-white dark:bg-slate-900 flex items-center justify-center">
+                                {profilePreview ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={profilePreview}
+                                    alt={summary.fullName}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <User className="h-10 w-10 text-slate-300 dark:text-slate-600" />
+                                )}
+                              </div>
+
+                              <div className="min-w-0 flex-1 space-y-2">
+                                <p className="text-xs text-muted-foreground leading-snug">
+                                  JPG, PNG, or WebP. Automatically resized to 1024px max before upload.
+                                </p>
+                                {!isReadOnly && (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                      ref={profileInputRef}
+                                      type="file"
+                                      accept="image/*"
+                                      onChange={handleProfileFileSelect}
+                                      className="hidden"
+                                    />
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-8 text-xs gap-1.5"
+                                      onClick={() => profileInputRef.current?.click()}
+                                      disabled={saving}
+                                    >
+                                      <Upload className="h-3.5 w-3.5" />
+                                      {profilePreview ? "Change Photo" : "Upload Photo"}
+                                    </Button>
+                                    {profilePreview && (
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 gap-1"
+                                        onClick={handleRemoveProfileImage}
+                                        disabled={saving}
+                                      >
+                                        <X className="h-3.5 w-3.5" />
+                                        Remove
+                                      </Button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Signature Upload / Draw Pad */}
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <Label className="text-sm font-semibold">Employee Signature</Label>
+                              {!isReadOnly && (
+                                <div className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSignatureMode("upload")}
+                                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                                      signatureMode === "upload"
+                                        ? "bg-background text-foreground shadow-xs"
+                                        : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                  >
+                                    <Upload className="h-3 w-3" /> Upload
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSignatureMode("draw")}
+                                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                                      signatureMode === "draw"
+                                        ? "bg-background text-foreground shadow-xs"
+                                        : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                  >
+                                    <PenLine className="h-3 w-3" /> Draw Pad
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {signatureMode === "draw" && !isReadOnly ? (
+                              <div className="space-y-2 rounded-xl border border-dashed bg-white dark:bg-slate-900 p-3">
+                                <canvas
+                                  ref={signatureCanvasRef}
+                                  width={480}
+                                  height={140}
+                                  onPointerDown={handleCanvasPointerDown}
+                                  onPointerMove={handleCanvasPointerMove}
+                                  onPointerUp={handleCanvasPointerUp}
+                                  onPointerLeave={handleCanvasPointerUp}
+                                  className="w-full h-[110px] rounded-lg border bg-white cursor-crosshair touch-none"
+                                />
+                                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                  <span>
+                                    {hasDrawnSignature
+                                      ? "Signature ready — click Save Employee to upload."
+                                      : "Draw signature above using mouse or touch."}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs gap-1"
+                                    onClick={clearSignatureCanvas}
+                                    disabled={!hasDrawnSignature}
+                                  >
+                                    <Eraser className="h-3.5 w-3.5" />
+                                    Clear
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-4 rounded-xl border border-dashed bg-slate-50/70 dark:bg-slate-900/40 p-4">
+                                <div className="relative h-24 w-40 shrink-0 overflow-hidden rounded-lg border bg-white flex items-center justify-center p-2">
+                                  {signaturePreview ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={signaturePreview}
+                                      alt="Employee Signature"
+                                      className="max-h-full max-w-full object-contain"
+                                    />
+                                  ) : (
+                                    <span className="text-xs text-slate-400">No signature</span>
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1 space-y-2">
+                                  <p className="text-xs text-muted-foreground leading-snug">
+                                    Transparent PNG recommended, or switch to Draw Pad.
+                                  </p>
+                                  {!isReadOnly && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <input
+                                        ref={signatureInputRef}
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleSignatureFileSelect}
+                                        className="hidden"
+                                      />
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 text-xs gap-1.5"
+                                        onClick={() => signatureInputRef.current?.click()}
+                                        disabled={saving}
+                                      >
+                                        <Upload className="h-3.5 w-3.5" />
+                                        {signaturePreview ? "Change" : "Upload"}
+                                      </Button>
+                                      {signaturePreview && (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          className="h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 gap-1"
+                                          onClick={handleRemoveSignature}
+                                          disabled={saving}
+                                        >
+                                          <X className="h-3.5 w-3.5" />
+                                          Remove
+                                        </Button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="rounded-xl border bg-white p-6 shadow-sm dark:bg-slate-950 space-y-5">
                         <div>
                           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
