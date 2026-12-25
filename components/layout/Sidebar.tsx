@@ -477,12 +477,18 @@ function Sidebar() {
             <div className="flex items-center justify-between h-[65px] px-4 border-b border-gray-300 dark:border-gray-700">
               <div
                 className={cn(
-                  "font-bold text-lg transition-opacity duration-150 ease-out",
+                  "flex items-center gap-2.5 font-bold text-lg transition-opacity duration-150 ease-out",
                   collapsed ? "opacity-0" : "opacity-100"
                 )}
                 style={{ willChange: "opacity" }}
               >
-                HR Payroll
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/payroll-logo.png"
+                  alt="HR Payroll Logo"
+                  className="h-8 w-8 shrink-0 object-contain"
+                />
+                <span>HR Payroll</span>
               </div>
             </div>
 

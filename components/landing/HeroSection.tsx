@@ -45,9 +45,9 @@ export function HeroSection() {
         className="fixed top-0 left-0 right-0 z-50 px-6 py-4 flex items-center justify-between glass mx-4 mt-6 rounded-[2rem] md:mx-auto md:max-w-6xl shadow-2xl"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center shadow-xl border border-white/10 bg-white">
+          <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center shadow-xl border border-white/10 bg-white p-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/vtc-logo.jpg" alt="VTC Logo" className="w-full h-full object-cover" />
+            <img src="/images/payroll-logo.png" alt="Payroll System Logo" className="w-full h-full object-contain" />
           </div>
           <span className="text-xl font-black tracking-tighter text-white uppercase italic">VTC</span>
         </div>

@@ -61,9 +61,9 @@ export function CTAAndFooter() {
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-16">
                         <div className="col-span-1 md:col-span-2">
                              <div className="flex items-center gap-3 mb-8">
-                                <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center shadow-xl border border-white/10 bg-white">
+                                <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center shadow-xl border border-white/10 bg-white p-1">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img src="/images/vtc-logo.jpg" alt="VTC Logo" className="w-full h-full object-cover" />
+                                    <img src="/images/payroll-logo.png" alt="Payroll System Logo" className="w-full h-full object-contain" />
                                 </div>
                                 <span className="text-2xl font-black text-white italic tracking-tighter uppercase">VTC</span>
                             </div>
