@@ -133,6 +133,11 @@ function Sidebar() {
               icon: <Calculator size={18} />,
             },
             {
+              title: "Payroll Checking",
+              href: `/unified/payroll-checking/${userId}`,
+              icon: <FileSearch size={18} />,
+            },
+            {
               title: "Attendance Approval",
               href: `/unified/attendance-approval/${userId}`,
               icon: <ClipboardCheck size={18} />,
@@ -399,6 +404,11 @@ function Sidebar() {
             title: "Payroll Run",
             href: `/unified/payroll-run/${userId}`,
             icon: <Calculator size={18} />,
+          },
+          {
+            title: "Payroll Checking",
+            href: `/unified/payroll-checking/${userId}`,
+            icon: <FileSearch size={18} />,
           },
           {
             title: "Attendance Approval",
