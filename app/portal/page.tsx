@@ -13,12 +13,25 @@ import {
   Cpu, 
   HardHat,
   Command,
-  ArrowLeft
+  ArrowLeft,
+  Layers,
+  ClipboardCheck,
+  FileSearch,
+  Clock,
+  Calendar,
+  CheckCircle2,
+  Send,
+  FileText,
+  Users,
+  HandCoins,
+  PiggyBank,
+  PhilippinePeso,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getLoggedUser } from "@/lib/auth";
 
 interface Entity {
   id: string;
@@ -37,6 +50,101 @@ const entityIcons: Record<string, React.ElementType> = {
   cafeteria: Coffee,
   manufacturing: Factory,
 };
+
+interface UnifiedModuleItem {
+  title: string;
+  description: string;
+  href: string;
+  icon: React.ElementType;
+  group: "Approvals & Dispatch" | "Unified Reports";
+}
+
+const UNIFIED_MODULES: UnifiedModuleItem[] = [
+  {
+    title: "Attendance Approval",
+    description: "Approve daily & cutoff logs across entities",
+    href: "/unified/attendance-approval",
+    icon: ClipboardCheck,
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Change Request Approval",
+    description: "Review attendance modification requests",
+    href: "/unified/change-requests",
+    icon: FileSearch,
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Overtime Approval",
+    description: "Approve or reject filed overtime requests",
+    href: "/unified/overtime-approval",
+    icon: Clock,
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Leave Approval",
+    description: "Review employee leave applications",
+    href: "/unified/leave-approval",
+    icon: Calendar,
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Undertime Approval",
+    description: "Process undertime requests across hubs",
+    href: "/unified/undertime-approval",
+    icon: CheckCircle2,
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Payslip Dispatch",
+    description: "Bulk-send PDF payslips via email",
+    href: "/unified/payslip-dispatch",
+    icon: Send,
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Payroll Status",
+    description: "Monitor payroll run progress per entity",
+    href: "/unified/payroll-status",
+    icon: LineChart,
+    group: "Unified Reports",
+  },
+  {
+    title: "Employee Cutoff Summary",
+    description: "Consolidated cutoff totals per employee",
+    href: "/unified/employee-cutoff",
+    icon: Users,
+    group: "Unified Reports",
+  },
+  {
+    title: "13th Month Pay",
+    description: "Multi-entity 13th month computation",
+    href: "/unified/thirteenth-month",
+    icon: HandCoins,
+    group: "Unified Reports",
+  },
+  {
+    title: "Benefit Logs",
+    description: "SSS, PhilHealth, and Pag-IBIG logs",
+    href: "/unified/benefits-logs",
+    icon: PiggyBank,
+    group: "Unified Reports",
+  },
+  {
+    title: "Leave Report",
+    description: "Cross-entity leave utilization report",
+    href: "/unified/leave-report",
+    icon: FileText,
+    group: "Unified Reports",
+  },
+  {
+    title: "Employee Salaries",
+    description: "Master daily & monthly salary overview",
+    href: "/unified/employee-salary",
+    icon: PhilippinePeso,
+    group: "Unified Reports",
+  },
+];
 
 export default function EnterprisePortal() {
   const router = useRouter();
@@ -79,6 +187,18 @@ export default function EnterprisePortal() {
     
     // Smooth transition to login
     router.push("/auth/login");
+  };
+
+  const handleOpenUnified = (href: string) => {
+    // Ensure a default company cookie exists if none is set yet so layout/sidebar work cleanly
+    if (!document.cookie.includes("selected_company_id=") && entities.length > 0) {
+      const date = new Date();
+      date.setTime(date.getTime() + 24 * 60 * 60 * 1000);
+      document.cookie = `selected_company_id=${entities[0].id}; expires=${date.toUTCString()}; path=/`;
+    }
+    const logged = getLoggedUser() as { user_id?: number; id?: number } | null;
+    const uid = logged?.user_id ?? logged?.id;
+    router.push(uid ? `${href}/${uid}` : href);
   };
 
   if (loading) {
@@ -150,6 +270,84 @@ export default function EnterprisePortal() {
               Select an authorized business unit to initialize synchronization. 
               The system will dynamically resolve the appropriate neural engine and security protocols.
             </motion.p>
+          </div>
+
+          {/* Unified Command Hub Card (before company list) */}
+          <motion.section
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+            className="mb-10 relative rounded-[2.5rem] bg-white/[0.03] border border-cyan-500/20 p-6 md:p-8 overflow-hidden shadow-2xl"
+          >
+            <div className="absolute top-0 right-0 w-72 h-72 -mr-24 -mt-24 bg-cyan-500/15 blur-[100px] rounded-full pointer-events-none" />
+            <div className="absolute bottom-0 left-0 w-72 h-72 -ml-24 -mb-24 bg-indigo-500/15 blur-[100px] rounded-full pointer-events-none" />
+
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 mb-6 border-b border-white/10">
+              <div className="flex items-center gap-4">
+                <div className="w-14 h-14 rounded-2xl flex items-center justify-center border border-cyan-400/30 bg-cyan-500/10 text-cyan-400 shadow-lg shrink-0">
+                  <Layers className="w-7 h-7" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-2xl font-black text-white uppercase tracking-tight">
+                      Unified
+                    </h2>
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
+                      {UNIFIED_MODULES.length} Modules
+                    </span>
+                  </div>
+                  <p className="text-xs md:text-sm text-white/45 font-medium mt-1">
+                    Access all cross-entity approvals, payslip dispatch, and consolidated reports in one place.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="relative z-10 space-y-6">
+              {(["Approvals & Dispatch", "Unified Reports"] as const).map((group) => {
+                const items = UNIFIED_MODULES.filter((m) => m.group === group);
+                return (
+                  <div key={group} className="space-y-3">
+                    <div className="text-[10px] font-black uppercase tracking-[0.22em] text-cyan-400/70">
+                      {group}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {items.map((mod) => {
+                        const ModIcon = mod.icon;
+                        return (
+                          <button
+                            key={mod.href}
+                            type="button"
+                            onClick={() => handleOpenUnified(mod.href)}
+                            className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/[0.03] hover:bg-cyan-500/10 border border-white/5 hover:border-cyan-400/30 transition-all text-left active:scale-[0.99]"
+                          >
+                            <div className="w-10 h-10 rounded-xl bg-slate-900/80 border border-white/10 group-hover:border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0 transition-colors">
+                              <ModIcon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
+                                {mod.title}
+                              </div>
+                              <div className="text-[11px] text-white/35 truncate mt-0.5">
+                                {mod.description}
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-white/20 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.section>
+
+          {/* Company Section Label */}
+          <div className="mb-4 flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-[0.25em] text-white/40">
+              Authorized Business Units ({entities.length})
+            </span>
           </div>
 
           {/* Grid */}
