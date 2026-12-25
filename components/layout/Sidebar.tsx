@@ -162,6 +162,11 @@ function Sidebar() {
               href: `/unified/payslip-dispatch/${userId}`,
               icon: <Send size={18} />,
             },
+            {
+              title: "Settings",
+              href: `/unified/settings/${userId}`,
+              icon: <Settings size={18} />,
+            },
           ],
         },
         {
@@ -424,6 +429,11 @@ function Sidebar() {
             title: "Payslip Dispatch",
             href: `/unified/payslip-dispatch/${userId}`,
             icon: <Send size={18} />,
+          },
+          {
+            title: "Settings",
+            href: `/unified/settings/${userId}`,
+            icon: <Settings size={18} />,
           },
           {
             title: "Unified Reports",
