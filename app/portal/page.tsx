@@ -116,7 +116,7 @@ export default function EnterprisePortal() {
             <div className="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shadow-2xl relative overflow-hidden">
                <Image src="/images/payroll-logo.png" alt="Payroll System Logo" fill sizes="40px" className="object-contain p-1" />
             </div>
-            <span className="text-xl font-black italic tracking-tighter">VTC</span>
+            <span className="text-xl font-black italic tracking-tighter">VOS PAYROLL</span>
           </div>
         </header>
 

@@ -65,10 +65,10 @@ export function CTAAndFooter() {
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img src="/images/payroll-logo.png" alt="Payroll System Logo" className="w-full h-full object-contain" />
                                 </div>
-                                <span className="text-2xl font-black text-white italic tracking-tighter uppercase">VTC</span>
+                                <span className="text-2xl font-black text-white italic tracking-tighter uppercase">VOS PAYROLL</span>
                             </div>
                             <p className="text-white/30 max-w-sm leading-relaxed mb-10 font-medium">
-                                VTC - HR and Payroll System. Engineering the future of logistics-centric 
+                                VOS PAYROLL - HR and Payroll System. Engineering the future of logistics-centric 
                                 compensation architectures.
                             </p>
                             <div className="flex items-center gap-4">
