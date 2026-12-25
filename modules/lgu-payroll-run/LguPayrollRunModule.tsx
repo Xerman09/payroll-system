@@ -31,7 +31,7 @@ import type {
   LguEmployeeStatutory,
 } from "./types";
 
-export default function LguPayrollRunModule() {
+export default function LguPayrollRunModule({ embedded = false }: { embedded?: boolean } = {}) {
   const [step, setStep] = useState<LguPayrollStep>(1);
   const [maxStepAllowed, setMaxStepAllowed] = useState<LguPayrollStep>(1);
 
@@ -518,9 +518,8 @@ export default function LguPayrollRunModule() {
 
   const selectedCutoff = cutoffs.find((c) => c.id === config.cutoffId) || null;
 
-  return (
-    <DashboardLayout>
-      <div className="space-y-6">
+  const content = (
+    <div className={embedded ? "mx-auto w-full max-w-7xl space-y-6 px-2 pb-10 sm:px-4" : "space-y-6"}>
         {/* Stepper Header */}
         <LguPayrollStepper
           currentStep={step}
@@ -592,6 +591,8 @@ export default function LguPayrollRunModule() {
           </>
         )}
       </div>
-    </DashboardLayout>
   );
+
+  if (embedded) return content;
+  return <DashboardLayout>{content}</DashboardLayout>;
 }

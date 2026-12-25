@@ -1,4 +1,5 @@
 import type { UserRow } from "../types";
+import { getLoggedUser } from "@/lib/auth";
 
 type DirectusList<T> = { data: T[]; meta?: unknown };
 type DirectusSingle<T> = { data: T; meta?: unknown };
@@ -115,10 +116,12 @@ export async function fetchUserById(userId: number): Promise<UserRow> {
 }
 
 export async function verifyPassword(userId: number, password: string) {
+  const logged = getLoggedUser() as { user_email?: string; email?: string } | null;
+  const email = logged?.user_email || logged?.email || undefined;
   const res = await fetch("/api/auth/verify-password", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, password }),
+    body: JSON.stringify({ userId, email, password }),
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) {

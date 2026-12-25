@@ -831,7 +831,7 @@ export default function PayrollRunModule({
   }
 
   if (isGovernment) {
-    return <LguPayrollRunModule />;
+    return <LguPayrollRunModule embedded={embedded} />;
   }
 
   return <PrivatePayrollRunContent showLaborLawModal={showLaborLawModal} embedded={embedded} />;

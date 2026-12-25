@@ -7,6 +7,16 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import PayrollRunModule from "@/modules/payroll-run/PayrollRunModule";
 
 interface EntityOption {
@@ -34,6 +44,7 @@ export default function UnifiedPayrollRunModule() {
   const [entities, setEntities] = useState<EntityOption[]>([]);
   const [loadingEntities, setLoadingEntities] = useState(true);
   const [activeCompanyId, setActiveCompanyId] = useState<string>("");
+  const [pendingSwitchEntity, setPendingSwitchEntity] = useState<EntityOption | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -76,9 +87,15 @@ export default function UnifiedPayrollRunModule() {
 
   const handleSelectCompany = (entity: EntityOption) => {
     if (entity.id === activeCompanyId) return;
-    setCompanyCookie(entity.id);
-    setActiveCompanyId(entity.id);
-    toast.info(`Switched Payroll Run workspace to ${entity.name}`);
+    setPendingSwitchEntity(entity);
+  };
+
+  const confirmSwitchCompany = () => {
+    if (!pendingSwitchEntity) return;
+    setCompanyCookie(pendingSwitchEntity.id);
+    setActiveCompanyId(pendingSwitchEntity.id);
+    toast.info(`Switched Payroll Run workspace to ${pendingSwitchEntity.name}`);
+    setPendingSwitchEntity(null);
   };
 
   return (
@@ -172,6 +189,34 @@ export default function UnifiedPayrollRunModule() {
           No business units available to run payroll.
         </div>
       )}
+
+      <AlertDialog
+        open={pendingSwitchEntity !== null}
+        onOpenChange={(open) => !open && setPendingSwitchEntity(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Switch Business Unit?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Switch Payroll Run from{" "}
+              <span className="font-semibold text-foreground">
+                {activeEntity?.name || "current company"}
+              </span>{" "}
+              to{" "}
+              <span className="font-semibold text-foreground">
+                {pendingSwitchEntity?.name}
+              </span>
+              ? Any unsaved adjustments in the current payroll step will be cleared.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Stay Here</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmSwitchCompany}>
+              Switch Company
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </DashboardLayout>
   );
 }
