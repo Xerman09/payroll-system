@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getLoggedUser } from "@/lib/auth";
 
 interface Entity {
   id: string;
@@ -73,6 +74,8 @@ export default function EnterprisePortal() {
   }, []);
 
   const handleSelect = (companyId: string) => {
+    // Clear unified mode so user enters the selected company's workspace
+    document.cookie = "unified_mode=; max-age=0; path=/";
     // Set cookie that expires in 1 day
     const date = new Date();
     date.setTime(date.getTime() + 24 * 60 * 60 * 1000);
@@ -83,12 +86,20 @@ export default function EnterprisePortal() {
   };
 
   const handleOpenUnified = () => {
+    const date = new Date();
+    date.setTime(date.getTime() + 24 * 60 * 60 * 1000);
+    // Mark workspace as Unified mode
+    document.cookie = `unified_mode=1; expires=${date.toUTCString()}; path=/`;
+    // Ensure a valid auth backend entity cookie exists for login/session
     if (!document.cookie.includes("selected_company_id=") && entities.length > 0) {
-      const date = new Date();
-      date.setTime(date.getTime() + 24 * 60 * 60 * 1000);
       document.cookie = `selected_company_id=${entities[0].id}; expires=${date.toUTCString()}; path=/`;
     }
-    router.push("/unified");
+    const logged = getLoggedUser();
+    if (logged) {
+      router.push("/unified");
+    } else {
+      router.push("/auth/login?next=/unified");
+    }
   };
 
   if (loading) {
