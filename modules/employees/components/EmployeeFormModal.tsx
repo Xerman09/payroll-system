@@ -52,7 +52,7 @@ interface EmployeeFormModalProps {
   isReadOnly?: boolean;
 }
 
-type TabKey = "personal" | "contact" | "job" | "ids" | "banks";
+type TabKey = "personal" | "ids" | "banks";
 
 const PAYROLL_PRIMARY = "bg-persian-blue-800 hover:bg-persian-blue-700 text-white";
 const PAYROLL_OUTLINE =
@@ -335,12 +335,12 @@ export default function EmployeeFormModal({
     }
     if (!formData.user_email?.trim() || !formData.user_contact?.trim()) {
       toast.error("Email and Contact Number are required.");
-      setActiveTab("contact");
+      setActiveTab("personal");
       return;
     }
     if (!formData.user_position?.trim()) {
       toast.error("Position is required.");
-      setActiveTab("job");
+      setActiveTab("personal");
       return;
     }
 
@@ -525,46 +525,12 @@ export default function EmployeeFormModal({
                         >
                           <User className="h-4 w-4 shrink-0 opacity-80 group-data-[state=active]:opacity-100" />
                           <span className="hidden md:flex md:flex-col md:leading-tight">
-                            <span className="text-sm font-medium">Basic Information</span>
+                            <span className="text-sm font-medium">Employee Information</span>
                             <span className="text-xs font-normal text-slate-500 group-data-[state=active]:text-white/80">
-                              Name, birth date, personal
+                              Basic, contact, address, job
                             </span>
                           </span>
-                          <span className="md:hidden text-sm font-medium">Basic Info</span>
-                        </TabsTrigger>
-
-                        <TabsTrigger
-                          value="contact"
-                          className="group w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-left
-                            text-slate-700 dark:text-slate-200
-                            data-[state=active]:bg-persian-blue-800 data-[state=active]:text-white
-                            data-[state=active]:shadow-sm"
-                        >
-                          <MapPin className="h-4 w-4 shrink-0 opacity-80 group-data-[state=active]:opacity-100" />
-                          <span className="hidden md:flex md:flex-col md:leading-tight">
-                            <span className="text-sm font-medium">Contact & Address</span>
-                            <span className="text-xs font-normal text-slate-500 group-data-[state=active]:text-white/80">
-                              Email, phone, location
-                            </span>
-                          </span>
-                          <span className="md:hidden text-sm font-medium">Contact</span>
-                        </TabsTrigger>
-
-                        <TabsTrigger
-                          value="job"
-                          className="group w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-left
-                            text-slate-700 dark:text-slate-200
-                            data-[state=active]:bg-persian-blue-800 data-[state=active]:text-white
-                            data-[state=active]:shadow-sm"
-                        >
-                          <Briefcase className="h-4 w-4 shrink-0 opacity-80 group-data-[state=active]:opacity-100" />
-                          <span className="hidden md:flex md:flex-col md:leading-tight">
-                            <span className="text-sm font-medium">Job & Employment</span>
-                            <span className="text-xs font-normal text-slate-500 group-data-[state=active]:text-white/80">
-                              Dept, position, status
-                            </span>
-                          </span>
-                          <span className="md:hidden text-sm font-medium">Job</span>
+                          <span className="md:hidden text-sm font-medium">Information</span>
                         </TabsTrigger>
 
                         <TabsTrigger
@@ -610,15 +576,15 @@ export default function EmployeeFormModal({
                       <div className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                         {isReadOnly
                           ? "This employee profile is in read-only mode. Editing and bank updates are currently disabled."
-                          : "Use the left menu to update employee details. Changes in Basic Info, Contact, Job, and IDs are saved together using the Save Employee button."}
+                          : "Use the left menu to update employee details. Changes in Employee Information and IDs are saved together using the Save Employee button."}
                       </div>
                     </div>
                   </div>
 
                   {/* Right Content */}
                   <div className="min-w-0 overflow-x-hidden">
-                    {/* First Tab: Basic Information */}
-                    <TabsContent value="personal" className="mt-0">
+                    {/* First Tab: Combined Employee Information (Basic + Contact & Address + Job & Employment) */}
+                    <TabsContent value="personal" className="mt-0 space-y-5">
                       <div className="rounded-xl border bg-white p-6 shadow-sm dark:bg-slate-950 space-y-5">
                         <div>
                           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
@@ -725,10 +691,8 @@ export default function EmployeeFormModal({
                           </div>
                         </fieldset>
                       </div>
-                    </TabsContent>
 
-                    {/* Contact & Address Tab */}
-                    <TabsContent value="contact" className="mt-0">
+                      {/* Contact Details & Address Section */}
                       <div className="rounded-xl border bg-white p-6 shadow-sm dark:bg-slate-950 space-y-5">
                         <div>
                           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
@@ -852,10 +816,8 @@ export default function EmployeeFormModal({
                           </div>
                         </fieldset>
                       </div>
-                    </TabsContent>
 
-                    {/* Job & Employment Tab */}
-                    <TabsContent value="job" className="mt-0">
+                      {/* Job & Employment Details Section */}
                       <div className="rounded-xl border bg-white p-6 shadow-sm dark:bg-slate-950 space-y-5">
                         <div>
                           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
@@ -1154,7 +1116,7 @@ export default function EmployeeFormModal({
               <div className="text-xs text-slate-500 dark:text-slate-400">
                 {isReadOnly
                   ? "Read-only view of employee profile."
-                  : "Changes across Basic Information, Contact, Job, and IDs are saved together."}
+                  : "Changes across Employee Information and IDs are saved together."}
               </div>
 
               <div className="flex justify-end gap-2">
