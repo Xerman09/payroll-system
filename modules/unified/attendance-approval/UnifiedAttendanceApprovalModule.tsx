@@ -323,7 +323,11 @@ export default function UnifiedAttendanceApprovalModule() {
 
   const onlineCompaniesCount = companies.filter((c) => c.status === "ok").length;
   const hasActiveFilters =
-    deptFilter !== "ALL" || searchTerm.trim() !== "" || dateFrom !== "" || dateTo !== "";
+    companyFilter !== "ALL" ||
+    deptFilter !== "ALL" ||
+    searchTerm.trim() !== "" ||
+    dateFrom !== "" ||
+    dateTo !== "";
 
   return (
     <DashboardLayout>
@@ -461,6 +465,28 @@ export default function UnifiedAttendanceApprovalModule() {
                 />
               </div>
 
+              <Select
+                value={companyFilter}
+                onValueChange={(val) => {
+                  setCompanyFilter(val);
+                  setDeptFilter("ALL");
+                  setSelectedKeys([]);
+                }}
+              >
+                <SelectTrigger className="w-[220px] h-9">
+                  <SelectValue placeholder="All Companies" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Companies ({totalPending})</SelectItem>
+                  {companies.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                      {c.status === "ok" ? ` (${c.pendingCount})` : " (Offline)"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
               <Select value={deptFilter} onValueChange={setDeptFilter}>
                 <SelectTrigger className="w-[240px] h-9">
                   <SelectValue placeholder="All Departments" />
@@ -500,10 +526,12 @@ export default function UnifiedAttendanceApprovalModule() {
                   size="sm"
                   className="h-9 text-xs"
                   onClick={() => {
+                    setCompanyFilter("ALL");
                     setSearchTerm("");
                     setDeptFilter("ALL");
                     setDateFrom("");
                     setDateTo("");
+                    setSelectedKeys([]);
                   }}
                 >
                   Clear
