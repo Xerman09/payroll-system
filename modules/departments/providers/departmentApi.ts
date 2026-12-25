@@ -1,4 +1,4 @@
-import type { Department, UserLookup } from "../types";
+import type { Department, DepartmentSchedule, UserLookup } from "../types";
 
 const BASE_API = "/api/departments";
 const USERS_API = "/api/employees"; // we can reuse employees endpoint for users
@@ -214,6 +214,44 @@ export async function deleteDepartment(id: number): Promise<void> {
     throw new Error("Department Management is read-only. Deleting departments is disabled.");
   }
   await apiFetch(BASE_API, `/items/department/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// ==================== DEPARTMENT SCHEDULES ====================
+
+export async function fetchAllDepartmentSchedules(): Promise<DepartmentSchedule[]> {
+  try {
+    return await fetchAllInBatches<DepartmentSchedule>(
+      BASE_API,
+      "/items/department_schedule?sort=department_id"
+    );
+  } catch (err) {
+    console.error("Failed to fetch department schedules:", err);
+    return [];
+  }
+}
+
+export async function saveDepartmentSchedule(
+  payload: DepartmentSchedule
+): Promise<DepartmentSchedule> {
+  const { schedule_id, ...body } = payload;
+  if (schedule_id && Number.isFinite(Number(schedule_id)) && Number(schedule_id) > 0) {
+    const json = await apiFetch(BASE_API, `/items/department_schedule/${schedule_id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+    return json.data;
+  }
+  const json = await apiFetch(BASE_API, "/items/department_schedule", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return json.data;
+}
+
+export async function deleteDepartmentSchedule(scheduleId: number): Promise<void> {
+  await apiFetch(BASE_API, `/items/department_schedule/${scheduleId}`, {
     method: "DELETE",
   });
 }
