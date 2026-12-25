@@ -287,10 +287,38 @@ export default function UnifiedAttendanceApprovalModule() {
       toast.success(
         `${succeeded} attendance log${succeeded === 1 ? "" : "s"} ${labelStatus} successfully${failed > 0 ? ` (${failed} failed)` : ""}.`
       );
+
+      // Update local state in-place without waiting for a full cross-company reload
+      const processedKeys = new Set<string>();
+      const countByCompany = new Map<string, number>();
+      if (Array.isArray(json?.results)) {
+        for (const r of json.results as Array<{ company_id?: string; log_id?: number; ok?: boolean }>) {
+          if (r.ok && r.company_id && r.log_id != null) {
+            processedKeys.add(`${r.company_id}:${r.log_id}`);
+            countByCompany.set(r.company_id, (countByCompany.get(r.company_id) ?? 0) + 1);
+          }
+        }
+      } else {
+        for (const it of items) {
+          processedKeys.add(`${it.company_id}:${it.log_id}`);
+          countByCompany.set(it.company_id, (countByCompany.get(it.company_id) ?? 0) + 1);
+        }
+      }
+
+      setRows((prev) => prev.filter((r) => !processedKeys.has(r.row_key)));
+      setTotalPending((prev) => Math.max(0, prev - processedKeys.size));
+      setCompanies((prev) =>
+        prev.map((c) => {
+          const removed = countByCompany.get(c.id) ?? 0;
+          return removed > 0
+            ? { ...c, pendingCount: Math.max(0, c.pendingCount - removed) }
+            : c;
+        })
+      );
+
       setReviewRow(null);
       setBulkAction(null);
       setSelectedKeys([]);
-      await loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to process approvals";
       toast.error(msg);
