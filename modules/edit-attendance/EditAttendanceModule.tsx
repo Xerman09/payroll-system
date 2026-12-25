@@ -17,25 +17,37 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Clock,
+  Eraser,
   Eye,
   EyeOff,
   Inbox,
   Loader2,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   User,
   Users,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -125,6 +137,54 @@ function normalizeToHHMM(src: string | null | undefined): string {
   return "";
 }
 
+function hasAnyTime(t: TimeFields): boolean {
+  return Boolean(
+    t.time_in ||
+      t.lunch_start ||
+      t.lunch_end ||
+      t.break_start ||
+      t.break_end ||
+      t.time_out
+  );
+}
+
+function ClearableTimeInput({
+  value,
+  onChange,
+  ariaLabel,
+  className,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  ariaLabel?: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center gap-1", className)}>
+      <Input
+        type="time"
+        value={value}
+        aria-label={ariaLabel}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-8 font-mono text-xs flex-1 min-w-[104px]"
+      />
+      {value && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+          onClick={() => onChange("")}
+          title="Clear time"
+          aria-label={`Clear ${ariaLabel || "time"}`}
+        >
+          <X className="h-3.5 w-3.5" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function formatDisplayDate(ymd: string, pattern = "MMM dd, yyyy"): string {
   try {
     const parsed = parseISO(ymd);
@@ -201,6 +261,14 @@ export function EditAttendanceModule() {
   const [empEditMap, setEmpEditMap] = useState<Record<string, TimeFields>>({});
   const [empSavingKey, setEmpSavingKey] = useState<string | null>(null);
   const [empBulkSaving, setEmpBulkSaving] = useState(false);
+
+  // Create Date Dialog state (By Employee)
+  const [createDateOpen, setCreateDateOpen] = useState(false);
+  const [createDateValue, setCreateDateValue] = useState<string>(() =>
+    format(new Date(), "yyyy-MM-dd")
+  );
+  const [createTimes, setCreateTimes] = useState<TimeFields>({ ...EMPTY_TIMES });
+  const [creatingDateLog, setCreatingDateLog] = useState(false);
 
   // By-date (Daily) tab state
   const [dailyDate, setDailyDate] = useState<string>(() =>
@@ -391,6 +459,100 @@ export function EditAttendanceModule() {
       ...prev,
       [dateKey]: { ...initial },
     }));
+  };
+
+  const clearEmpRowTimes = (dateKey: string) => {
+    setEmpEditMap((prev) => ({
+      ...prev,
+      [dateKey]: { ...EMPTY_TIMES },
+    }));
+  };
+
+  const openCreateDateDialog = () => {
+    setCreateDateValue(quickDay || format(new Date(), "yyyy-MM-dd"));
+    setCreateTimes({ ...EMPTY_TIMES });
+    setCreateDateOpen(true);
+  };
+
+  const handleCreateDateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEmployee) return;
+    if (!createDateValue) {
+      toast.error("Please select a date.");
+      return;
+    }
+    setCreatingDateLog(true);
+    try {
+      const existing = empLogs.find(
+        (l) => String(l.log_date || "").split("T")[0] === createDateValue
+      );
+      const res = await fetch("/api/attendance/edit-logs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            {
+              log_id: existing?.log_id ?? null,
+              user_id: selectedEmployee.user_id,
+              department_id: selectedEmployee.department_id,
+              log_date: createDateValue,
+              ...createTimes,
+            },
+          ],
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to create attendance log");
+      }
+      const savedResult = Array.isArray(json?.results) ? json.results[0] : null;
+      const savedLogId = Number(savedResult?.log_id ?? existing?.log_id ?? 0);
+      const updatedLog: AttendanceLogRaw = {
+        log_id: savedLogId,
+        user_id: selectedEmployee.user_id,
+        department_id: Number(selectedEmployee.department_id ?? 0),
+        log_date: createDateValue,
+        time_in: createTimes.time_in || null,
+        lunch_start: createTimes.lunch_start || null,
+        lunch_end: createTimes.lunch_end || null,
+        break_start: createTimes.break_start || null,
+        break_end: createTimes.break_end || null,
+        time_out: createTimes.time_out || null,
+        approve_status: existing?.approve_status ?? "pending",
+      };
+      setEmpLogs((prev) => {
+        const idx = prev.findIndex(
+          (l) => String(l.log_date || "").split("T")[0] === createDateValue
+        );
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], ...updatedLog };
+          return copy;
+        }
+        return [updatedLog, ...prev];
+      });
+      setEmpEditMap((prev) => ({ ...prev, [createDateValue]: { ...createTimes } }));
+
+      // Expand visible date range if created date is outside current range
+      if (quickDay && quickDay !== createDateValue) {
+        setQuickDay(createDateValue);
+      } else if (!quickDay) {
+        if (dateFrom && createDateValue < dateFrom) setDateFrom(createDateValue);
+        if (dateTo && createDateValue > dateTo) setDateTo(createDateValue);
+      }
+
+      toast.success(
+        existing
+          ? `Updated attendance log for ${formatDisplayDate(createDateValue)}.`
+          : `Created attendance log for ${formatDisplayDate(createDateValue)}.`
+      );
+      setCreateDateOpen(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to create attendance log";
+      toast.error(msg);
+    } finally {
+      setCreatingDateLog(false);
+    }
   };
 
   const saveEmpRow = async (row: (typeof employeeDayRows)[number]) => {
@@ -642,6 +804,13 @@ export function EditAttendanceModule() {
     setDailyEditMap((prev) => ({
       ...prev,
       [userId]: { ...initial },
+    }));
+  };
+
+  const clearDailyRowTimes = (userId: number) => {
+    setDailyEditMap((prev) => ({
+      ...prev,
+      [userId]: { ...EMPTY_TIMES },
     }));
   };
 
@@ -922,17 +1091,30 @@ export function EditAttendanceModule() {
                     </Button>
 
                     {selectedEmployee && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-9 gap-1.5 ml-auto"
-                        onClick={() => void loadEmployeeLogs()}
-                        disabled={empLogsLoading}
-                      >
-                        <RefreshCw className={cn("h-4 w-4", empLogsLoading && "animate-spin")} />
-                        Refresh
-                      </Button>
+                      <div className="flex items-center gap-2 ml-auto">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1.5"
+                          onClick={openCreateDateDialog}
+                          disabled={empLogsLoading || empBulkSaving}
+                        >
+                          <Plus className="h-4 w-4" />
+                          Create Date
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1.5"
+                          onClick={() => void loadEmployeeLogs()}
+                          disabled={empLogsLoading}
+                        >
+                          <RefreshCw className={cn("h-4 w-4", empLogsLoading && "animate-spin")} />
+                          Refresh
+                        </Button>
+                      </div>
                     )}
                   </div>
 
@@ -1133,51 +1315,45 @@ export function EditAttendanceModule() {
                               </TableCell>
 
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.time_in}
-                                  onChange={(e) => updateEmpTime(row.key, "time_in", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Time In"
+                                  onChange={(v) => updateEmpTime(row.key, "time_in", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.lunch_start}
-                                  onChange={(e) => updateEmpTime(row.key, "lunch_start", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Lunch Start"
+                                  onChange={(v) => updateEmpTime(row.key, "lunch_start", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.lunch_end}
-                                  onChange={(e) => updateEmpTime(row.key, "lunch_end", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Lunch End"
+                                  onChange={(v) => updateEmpTime(row.key, "lunch_end", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.break_start}
-                                  onChange={(e) => updateEmpTime(row.key, "break_start", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Break Start"
+                                  onChange={(v) => updateEmpTime(row.key, "break_start", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.break_end}
-                                  onChange={(e) => updateEmpTime(row.key, "break_end", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Break End"
+                                  onChange={(v) => updateEmpTime(row.key, "break_end", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.time_out}
-                                  onChange={(e) => updateEmpTime(row.key, "time_out", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Time Out"
+                                  onChange={(v) => updateEmpTime(row.key, "time_out", v)}
                                 />
                               </TableCell>
 
@@ -1197,6 +1373,17 @@ export function EditAttendanceModule() {
                                     ) : (
                                       "Save"
                                     )}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
+                                    disabled={isSaving || empBulkSaving || !hasAnyTime(cur)}
+                                    onClick={() => clearEmpRowTimes(row.key)}
+                                    title="Clear all times in row"
+                                  >
+                                    <Eraser className="h-3.5 w-3.5" />
                                   </Button>
                                   <Button
                                     type="button"
@@ -1422,51 +1609,45 @@ export function EditAttendanceModule() {
                               </TableCell>
 
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.time_in}
-                                  onChange={(e) => updateDailyTime(row.user_id, "time_in", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Time In"
+                                  onChange={(v) => updateDailyTime(row.user_id, "time_in", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.lunch_start}
-                                  onChange={(e) => updateDailyTime(row.user_id, "lunch_start", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Lunch Start"
+                                  onChange={(v) => updateDailyTime(row.user_id, "lunch_start", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.lunch_end}
-                                  onChange={(e) => updateDailyTime(row.user_id, "lunch_end", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Lunch End"
+                                  onChange={(v) => updateDailyTime(row.user_id, "lunch_end", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.break_start}
-                                  onChange={(e) => updateDailyTime(row.user_id, "break_start", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Break Start"
+                                  onChange={(v) => updateDailyTime(row.user_id, "break_start", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.break_end}
-                                  onChange={(e) => updateDailyTime(row.user_id, "break_end", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Break End"
+                                  onChange={(v) => updateDailyTime(row.user_id, "break_end", v)}
                                 />
                               </TableCell>
                               <TableCell>
-                                <Input
-                                  type="time"
+                                <ClearableTimeInput
                                   value={cur.time_out}
-                                  onChange={(e) => updateDailyTime(row.user_id, "time_out", e.target.value)}
-                                  className="h-8 font-mono text-xs"
+                                  ariaLabel="Time Out"
+                                  onChange={(v) => updateDailyTime(row.user_id, "time_out", v)}
                                 />
                               </TableCell>
 
@@ -1486,6 +1667,17 @@ export function EditAttendanceModule() {
                                     ) : (
                                       "Save"
                                     )}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
+                                    disabled={isSaving || dailyBulkSaving || !hasAnyTime(cur)}
+                                    onClick={() => clearDailyRowTimes(row.user_id)}
+                                    title="Clear all times in row"
+                                  >
+                                    <Eraser className="h-3.5 w-3.5" />
                                   </Button>
                                   <Button
                                     type="button"
@@ -1512,6 +1704,113 @@ export function EditAttendanceModule() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Create Attendance Date Dialog */}
+      <Dialog open={createDateOpen} onOpenChange={(open) => !creatingDateLog && setCreateDateOpen(open)}>
+        <DialogContent className="sm:max-w-lg">
+          <form onSubmit={handleCreateDateSubmit}>
+            <DialogHeader>
+              <DialogTitle>Create Attendance Date</DialogTitle>
+              <DialogDescription>
+                Create or update an attendance log for{" "}
+                <span className="font-semibold text-foreground">
+                  {selectedEmployee?.employee_name}
+                </span>{" "}
+                on any date.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="create-att-date">Attendance Date</Label>
+                <Input
+                  id="create-att-date"
+                  type="date"
+                  required
+                  value={createDateValue}
+                  onChange={(e) => setCreateDateValue(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Time In</Label>
+                  <ClearableTimeInput
+                    value={createTimes.time_in}
+                    ariaLabel="Time In"
+                    onChange={(v) => setCreateTimes((p) => ({ ...p, time_in: v }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Time Out</Label>
+                  <ClearableTimeInput
+                    value={createTimes.time_out}
+                    ariaLabel="Time Out"
+                    onChange={(v) => setCreateTimes((p) => ({ ...p, time_out: v }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Lunch Start</Label>
+                  <ClearableTimeInput
+                    value={createTimes.lunch_start}
+                    ariaLabel="Lunch Start"
+                    onChange={(v) => setCreateTimes((p) => ({ ...p, lunch_start: v }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Lunch End</Label>
+                  <ClearableTimeInput
+                    value={createTimes.lunch_end}
+                    ariaLabel="Lunch End"
+                    onChange={(v) => setCreateTimes((p) => ({ ...p, lunch_end: v }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Break Start</Label>
+                  <ClearableTimeInput
+                    value={createTimes.break_start}
+                    ariaLabel="Break Start"
+                    onChange={(v) => setCreateTimes((p) => ({ ...p, break_start: v }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Break End</Label>
+                  <ClearableTimeInput
+                    value={createTimes.break_end}
+                    ariaLabel="Break End"
+                    onChange={(v) => setCreateTimes((p) => ({ ...p, break_end: v }))}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateDateOpen(false)}
+                disabled={creatingDateLog}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={creatingDateLog || !createDateValue}>
+                {creatingDateLog ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4 mr-1.5" />
+                    Create Date Log
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }
