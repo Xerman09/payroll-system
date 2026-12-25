@@ -40,6 +40,14 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function isDepartmentCollectionPath(path: string): boolean {
+  return (
+    path === "/items/department" ||
+    path.startsWith("/items/department/") ||
+    path.startsWith("/items/department?")
+  );
+}
+
 async function checkDepartmentReadOnly(req: NextRequest, config: any): Promise<boolean> {
   try {
     const BASE = config.apiBase;
@@ -82,7 +90,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing body.path" }, { status: 400 });
     }
 
-    if (path.startsWith("/items/department")) {
+    if (isDepartmentCollectionPath(path)) {
       const isReadOnly = await checkDepartmentReadOnly(req, config);
       if (isReadOnly) {
         return NextResponse.json(
@@ -129,7 +137,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Missing body.path" }, { status: 400 });
     }
 
-    if (path.startsWith("/items/department")) {
+    if (isDepartmentCollectionPath(path)) {
       const isReadOnly = await checkDepartmentReadOnly(req, config);
       if (isReadOnly) {
         return NextResponse.json(
@@ -188,7 +196,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    if (path.startsWith("/items/department")) {
+    if (isDepartmentCollectionPath(path)) {
       const isReadOnly = await checkDepartmentReadOnly(req, config);
       if (isReadOnly) {
         return NextResponse.json(

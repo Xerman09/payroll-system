@@ -15,16 +15,19 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowUpDown, Pencil, Trash2, Eye } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { ArrowUpDown, Clock, Pencil, Trash2, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-import type { Department, UserLookup } from "../types";
+import type { Department, DepartmentSchedule, UserLookup } from "../types";
+import { formatScheduleTime12h } from "./DepartmentScheduleModal";
 
 interface DepartmentTableProps {
   loading: boolean;
   departments: Department[];
   allDepartments: Department[];
   allUsers: UserLookup[];
+  schedulesByDept: Record<number, DepartmentSchedule>;
   totalItems: number;
   page: number;
   pageSize: number;
@@ -34,6 +37,7 @@ interface DepartmentTableProps {
   onSort: (field: keyof Department) => void;
   onEdit: (dept: Department) => void;
   onDelete: (dept: Department) => void;
+  onManageSchedule: (dept: Department) => void;
   isReadOnly?: boolean;
 }
 
@@ -61,6 +65,7 @@ export default function DepartmentTable({
   departments,
   allDepartments,
   allUsers,
+  schedulesByDept,
   totalItems,
   page,
   pageSize,
@@ -70,6 +75,7 @@ export default function DepartmentTable({
   onSort,
   onEdit,
   onDelete,
+  onManageSchedule,
   isReadOnly = false,
 }: DepartmentTableProps) {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -121,6 +127,7 @@ export default function DepartmentTable({
               </TableHead>
               <TableHead>Parent Division</TableHead>
               <TableHead>Department Head</TableHead>
+              <TableHead>Schedule</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -132,12 +139,13 @@ export default function DepartmentTable({
                   <TableCell><Skeleton className="h-4 w-32" /></TableCell>
                   <TableCell><Skeleton className="h-4 w-24" /></TableCell>
                   <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-                  <TableCell><Skeleton className="h-8 w-16 ml-auto" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                  <TableCell><Skeleton className="h-8 w-20 ml-auto" /></TableCell>
                 </TableRow>
               ))
             ) : departments.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-12 text-gray-500">
+                <TableCell colSpan={6} className="text-center py-12 text-gray-500">
                   No departments found.
                 </TableCell>
               </TableRow>
@@ -154,6 +162,9 @@ export default function DepartmentTable({
                     headName = `${user.user_fname} ${user.user_lname}`;
                   }
                 }
+
+                const sched =
+                  dept.department_id != null ? schedulesByDept[dept.department_id] ?? null : null;
 
                 return (
                   <TableRow key={dept.department_id}>
@@ -176,20 +187,60 @@ export default function DepartmentTable({
                         {headName || "Unassigned"}
                       </span>
                     </TableCell>
+                    <TableCell>
+                      {sched ? (
+                        <div className="space-y-0.5">
+                          <div className="text-xs font-semibold text-foreground whitespace-nowrap">
+                            {formatScheduleTime12h(sched.work_start)} –{" "}
+                            {formatScheduleTime12h(sched.work_end)}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {sched.working_days}d/wk
+                            {sched.workdays_note ? ` • ${sched.workdays_note}` : ""}
+                          </div>
+                        </div>
+                      ) : (
+                        <Badge variant="outline" className="text-[11px] text-muted-foreground font-normal">
+                          No Schedule
+                        </Badge>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       {isReadOnly ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 px-2.5 text-gray-600 hover:text-primary hover:bg-primary/10 transition-colors gap-1.5 ml-auto"
-                          onClick={() => onEdit(dept)}
-                          title="View Department Details"
-                        >
-                          <Eye className="h-4 w-4 text-gray-500" />
-                          <span className="text-xs font-medium">View</span>
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-2.5 gap-1.5"
+                            onClick={() => onManageSchedule(dept)}
+                            title="Manage Department Schedule"
+                          >
+                            <Clock className="h-3.5 w-3.5 text-primary" />
+                            <span className="text-xs font-medium">Schedule</span>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 px-2.5 text-gray-600 hover:text-primary hover:bg-primary/10 transition-colors gap-1.5"
+                            onClick={() => onEdit(dept)}
+                            title="View Department Details"
+                          >
+                            <Eye className="h-4 w-4 text-gray-500" />
+                            <span className="text-xs font-medium">View</span>
+                          </Button>
+                        </div>
                       ) : (
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-2.5 gap-1.5 text-xs"
+                            onClick={() => onManageSchedule(dept)}
+                            title="Manage Department Schedule"
+                          >
+                            <Clock className="h-3.5 w-3.5 text-primary" />
+                            Schedule
+                          </Button>
                           <Button
                             variant="ghost"
                             className="h-8 w-8 p-0 shrink-0 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
