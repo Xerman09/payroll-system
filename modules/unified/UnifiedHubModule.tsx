@@ -1,0 +1,218 @@
+"use client";
+
+import React from "react";
+import { useRouter } from "next/navigation";
+import {
+  Calendar,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardCheck,
+  Clock,
+  FileSearch,
+  FileText,
+  HandCoins,
+  Layers,
+  LineChart,
+  PhilippinePeso,
+  PiggyBank,
+  Send,
+  Users,
+} from "lucide-react";
+import DashboardLayout from "@/components/layout/DashboardLayout";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { getLoggedUser } from "@/lib/auth";
+
+interface UnifiedModuleCard {
+  title: string;
+  description: string;
+  href: string;
+  icon: React.ElementType;
+  accent: string;
+  group: "Approvals & Dispatch" | "Unified Reports";
+}
+
+const UNIFIED_MODULES: UnifiedModuleCard[] = [
+  {
+    title: "Attendance Approval",
+    description: "Approve daily and cutoff attendance logs across all connected entities.",
+    href: "/unified/attendance-approval",
+    icon: ClipboardCheck,
+    accent: "text-blue-600 bg-blue-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Change Request Approval",
+    description: "Review and approve employee attendance change requests with attachments.",
+    href: "/unified/change-requests",
+    icon: FileSearch,
+    accent: "text-indigo-600 bg-indigo-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Overtime Approval",
+    description: "Review, approve, or reject filed overtime requests across all hubs.",
+    href: "/unified/overtime-approval",
+    icon: Clock,
+    accent: "text-amber-600 bg-amber-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Leave Approval",
+    description: "Process employee leave applications across every business unit.",
+    href: "/unified/leave-approval",
+    icon: Calendar,
+    accent: "text-emerald-600 bg-emerald-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Undertime Approval",
+    description: "Approve or reject undertime requests across all companies.",
+    href: "/unified/undertime-approval",
+    icon: CheckCircle2,
+    accent: "text-teal-600 bg-teal-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Payslip Dispatch",
+    description: "Bulk-generate and email processed PDF payslips across all entities.",
+    href: "/unified/payslip-dispatch",
+    icon: Send,
+    accent: "text-cyan-600 bg-cyan-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Payroll Status",
+    description: "Track payroll run completion and posting status per company.",
+    href: "/unified/payroll-status",
+    icon: LineChart,
+    accent: "text-violet-600 bg-violet-500/10",
+    group: "Unified Reports",
+  },
+  {
+    title: "Employee Cutoff Summary",
+    description: "Consolidated cutoff earnings and deductions summary per employee.",
+    href: "/unified/employee-cutoff",
+    icon: Users,
+    accent: "text-sky-600 bg-sky-500/10",
+    group: "Unified Reports",
+  },
+  {
+    title: "13th Month Pay",
+    description: "Multi-entity 13th month pay computation and consolidated overview.",
+    href: "/unified/thirteenth-month",
+    icon: HandCoins,
+    accent: "text-emerald-600 bg-emerald-500/10",
+    group: "Unified Reports",
+  },
+  {
+    title: "Benefit Logs",
+    description: "Consolidated SSS, PhilHealth, and Pag-IBIG contribution logs.",
+    href: "/unified/benefits-logs",
+    icon: PiggyBank,
+    accent: "text-rose-600 bg-rose-500/10",
+    group: "Unified Reports",
+  },
+  {
+    title: "Leave Report",
+    description: "Cross-entity employee leave utilization and balance report.",
+    href: "/unified/leave-report",
+    icon: FileText,
+    accent: "text-orange-600 bg-orange-500/10",
+    group: "Unified Reports",
+  },
+  {
+    title: "Employee Salaries",
+    description: "Master daily and monthly employee salary directory across all entities.",
+    href: "/unified/employee-salary",
+    icon: PhilippinePeso,
+    accent: "text-blue-600 bg-blue-500/10",
+    group: "Unified Reports",
+  },
+];
+
+export default function UnifiedHubModule() {
+  const router = useRouter();
+
+  const handleOpen = (href: string) => {
+    const logged = getLoggedUser() as { user_id?: number; id?: number } | null;
+    const uid = logged?.user_id ?? logged?.id;
+    router.push(uid ? `${href}/${uid}` : href);
+  };
+
+  return (
+    <DashboardLayout>
+      <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Layers className="h-5 w-5" />
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight">Unified Hub</h1>
+              <Badge variant="secondary" className="text-xs">
+                {UNIFIED_MODULES.length} Modules
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage cross-entity approvals, payslip dispatch, and consolidated reports from one workspace.
+            </p>
+          </div>
+        </div>
+
+        <Separator />
+
+        {(["Approvals & Dispatch", "Unified Reports"] as const).map((group) => {
+          const items = UNIFIED_MODULES.filter((m) => m.group === group);
+          return (
+            <section key={group} className="space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {group}
+              </h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {items.map((mod) => {
+                  const Icon = mod.icon;
+                  return (
+                    <Card
+                      key={mod.href}
+                      onClick={() => handleOpen(mod.href)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleOpen(mod.href);
+                        }
+                      }}
+                      className="group cursor-pointer rounded-2xl border shadow-xs transition-all hover:border-primary/40 hover:shadow-md active:scale-[0.99]"
+                    >
+                      <CardContent className="flex items-start gap-4 p-5">
+                        <div
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${mod.accent}`}
+                        >
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-semibold text-sm text-foreground group-hover:text-primary transition-colors">
+                              {mod.title}
+                            </h3>
+                            <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                            {mod.description}
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </DashboardLayout>
+  );
+}
