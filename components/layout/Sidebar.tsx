@@ -128,6 +128,11 @@ function Sidebar() {
               icon: <Home size={18} />,
             },
             {
+              title: "Payroll Run",
+              href: `/unified/payroll-run/${userId}`,
+              icon: <Calculator size={18} />,
+            },
+            {
               title: "Attendance Approval",
               href: `/unified/attendance-approval/${userId}`,
               icon: <ClipboardCheck size={18} />,
@@ -385,6 +390,11 @@ function Sidebar() {
       {
         panel: "Unified",
         items: [
+          {
+            title: "Payroll Run",
+            href: `/unified/payroll-run/${userId}`,
+            icon: <Calculator size={18} />,
+          },
           {
             title: "Attendance Approval",
             href: `/unified/attendance-approval/${userId}`,

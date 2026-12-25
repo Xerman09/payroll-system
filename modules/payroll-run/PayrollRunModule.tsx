@@ -77,7 +77,13 @@ function statusClasses(status?: string | null) {
   return "border-border bg-muted/40 text-muted-foreground";
 }
 
-function PrivatePayrollRunContent({ showLaborLawModal = true }: { showLaborLawModal?: boolean }) {
+function PrivatePayrollRunContent({
+  showLaborLawModal = true,
+  embedded = false,
+}: {
+  showLaborLawModal?: boolean;
+  embedded?: boolean;
+}) {
   const [step, setStep] = useState<PayrollStep>(1);
 
   // master data
@@ -415,9 +421,8 @@ function PrivatePayrollRunContent({ showLaborLawModal = true }: { showLaborLawMo
     )
   }
 
-  return (
-    <DashboardLayout>
-      <div className="mx-auto w-full max-w-7xl space-y-6 px-2 pb-10 sm:px-4">
+  const content = (
+    <div className="mx-auto w-full max-w-7xl space-y-6 px-2 pb-10 sm:px-4">
         {/* Header / Hero */}
         <Card className="relative overflow-hidden rounded-2xl border bg-card shadow-sm">
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-muted/60 via-transparent to-muted/30" />
@@ -754,11 +759,19 @@ function PrivatePayrollRunContent({ showLaborLawModal = true }: { showLaborLawMo
           </DialogContent>
         </Dialog>
       </div>
-    </DashboardLayout>
   );
+
+  if (embedded) return content;
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
 
-export default function PayrollRunModule({ showLaborLawModal = true }: { showLaborLawModal?: boolean }) {
+export default function PayrollRunModule({
+  showLaborLawModal = true,
+  embedded = false,
+}: {
+  showLaborLawModal?: boolean;
+  embedded?: boolean;
+}) {
   const [industryLoading, setIndustryLoading] = useState(true);
   const [isGovernment, setIsGovernment] = useState(false);
 
@@ -795,32 +808,31 @@ export default function PayrollRunModule({ showLaborLawModal = true }: { showLab
   }, []);
 
   if (industryLoading) {
-    return (
-      <DashboardLayout>
-        <div className="space-y-4 p-4">
-          <div className="rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 shadow-sm space-y-4">
-            <div className="flex justify-between items-center">
-              <div className="space-y-2">
-                <Skeleton className="h-6 w-48" />
-                <Skeleton className="h-4 w-96" />
-              </div>
-              <Skeleton className="h-9 w-28" />
+    const skeleton = (
+      <div className="space-y-4 p-4">
+        <div className="rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 shadow-sm space-y-4">
+          <div className="flex justify-between items-center">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-4 w-96" />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-4">
-              <Skeleton className="h-24 w-full rounded-xl" />
-              <Skeleton className="h-24 w-full rounded-xl" />
-              <Skeleton className="h-24 w-full rounded-xl" />
-              <Skeleton className="h-24 w-full rounded-xl" />
-            </div>
+            <Skeleton className="h-9 w-28" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-4">
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-24 w-full rounded-xl" />
           </div>
         </div>
-      </DashboardLayout>
+      </div>
     );
+    return embedded ? skeleton : <DashboardLayout>{skeleton}</DashboardLayout>;
   }
 
   if (isGovernment) {
     return <LguPayrollRunModule />;
   }
 
-  return <PrivatePayrollRunContent showLaborLawModal={showLaborLawModal} />;
+  return <PrivatePayrollRunContent showLaborLawModal={showLaborLawModal} embedded={embedded} />;
 }
