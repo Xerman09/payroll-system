@@ -20,7 +20,7 @@ function isFlexibleFlag(v: unknown): boolean {
   return false;
 }
 
-function isDeletedFlag(v: unknown): boolean {
+function isTruthyFlag(v: unknown): boolean {
   if (v && typeof v === "object" && "data" in v && Array.isArray((v as { data?: unknown[] }).data)) {
     return Number((v as { data: unknown[] }).data[0] ?? 0) === 1;
   }
@@ -28,6 +28,10 @@ function isDeletedFlag(v: unknown): boolean {
   if (typeof v === "number") return v === 1;
   if (typeof v === "string") return v === "1" || v.toLowerCase() === "true";
   return false;
+}
+
+function isDeletedFlag(v: unknown): boolean {
+  return isTruthyFlag(v);
 }
 
 function clampNonNegInt(v: unknown): number {
@@ -71,9 +75,16 @@ export async function GET(req: NextRequest) {
       return Array.isArray(json?.data) ? json.data : [];
     };
 
+    const userFilter = JSON.stringify({
+      _and: [
+        { is_employee: { _eq: 1 } },
+        { _or: [{ is_deleted: { _null: true } }, { is_deleted: { _eq: 0 } }] },
+      ],
+    });
+
     const [users, departments, approvals] = await Promise.all([
       directusGet(
-        `/items/user?limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_flexible_schedule`
+        `/items/user?filter=${encodeURIComponent(userFilter)}&limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_employee,is_flexible_schedule`
       ),
       directusGet(`/items/department?limit=-1&fields=department_id,department_name`),
       directusGet(
@@ -95,6 +106,7 @@ export async function GET(req: NextRequest) {
     }
 
     const rows = (users as Array<Record<string, unknown>>)
+      .filter((u) => isTruthyFlag(u.is_employee) && !isDeletedFlag(u.is_deleted))
       .map((u) => {
         const empId = Number(u.user_id);
         const deptId = u.user_department != null ? Number(u.user_department) : null;

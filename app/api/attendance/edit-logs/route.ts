@@ -10,7 +10,7 @@ function buildUrl(base: string, path: string) {
   return `${b}${p}`;
 }
 
-function isDeletedFlag(v: unknown): boolean {
+function isTruthyFlag(v: unknown): boolean {
   if (v && typeof v === "object" && "data" in v && Array.isArray((v as { data?: unknown[] }).data)) {
     return Number((v as { data: unknown[] }).data[0] ?? 0) === 1;
   }
@@ -18,6 +18,10 @@ function isDeletedFlag(v: unknown): boolean {
   if (typeof v === "number") return v === 1;
   if (typeof v === "string") return v === "1" || v.toLowerCase() === "true";
   return false;
+}
+
+function isDeletedFlag(v: unknown): boolean {
+  return isTruthyFlag(v);
 }
 
 function toSaveDateTime(ymd: string, hhmm: string | null | undefined): string | null {
@@ -61,11 +65,17 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const mode = searchParams.get("mode");
 
-    // 1. Metadata mode: return users + departments
+    // 1. Metadata mode: return active employees + departments
     if (mode === "meta") {
+      const userFilter = JSON.stringify({
+        _and: [
+          { is_employee: { _eq: 1 } },
+          { _or: [{ is_deleted: { _null: true } }, { is_deleted: { _eq: 0 } }] },
+        ],
+      });
       const [usersRaw, deptsRaw] = await Promise.all([
         directusGet(
-          `/items/user?limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted`
+          `/items/user?filter=${encodeURIComponent(userFilter)}&limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_employee`
         ),
         directusGet(`/items/department?limit=-1&fields=department_id,department_name`),
       ]);
@@ -81,6 +91,7 @@ export async function GET(req: NextRequest) {
         .sort((a, b) => a.department_name.localeCompare(b.department_name));
 
       const users = (usersRaw as Array<Record<string, unknown>>)
+        .filter((u) => isTruthyFlag(u.is_employee) && !isDeletedFlag(u.is_deleted))
         .map((u) => {
           const id = Number(u.user_id);
           const deptId = u.user_department != null ? Number(u.user_department) : null;
@@ -91,7 +102,7 @@ export async function GET(req: NextRequest) {
             employee_name: `${u.user_fname || ""} ${u.user_lname || ""}`.trim() || `Employee #${id}`,
             department_id: deptId,
             department_name: deptId != null ? deptMap.get(deptId) ?? null : null,
-            is_deleted: isDeletedFlag(u.is_deleted),
+            is_deleted: false,
           };
         })
         .sort((a, b) => a.employee_name.localeCompare(b.employee_name));
