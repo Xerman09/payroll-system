@@ -3,6 +3,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Calculator,
   Calendar,
   CheckCircle2,
   ChevronRight,
@@ -34,6 +35,14 @@ interface UnifiedModuleCard {
 }
 
 const UNIFIED_MODULES: UnifiedModuleCard[] = [
+  {
+    title: "Payroll Run",
+    description: "Run, adjust, process, and submit payroll across any business unit.",
+    href: "/unified/payroll-run",
+    icon: Calculator,
+    accent: "text-primary bg-primary/10",
+    group: "Approvals & Dispatch",
+  },
   {
     title: "Attendance Approval",
     description: "Approve daily and cutoff attendance logs across all connected entities.",

@@ -210,7 +210,7 @@ export default function EnterprisePortal() {
                     <Layers className="w-8 h-8" />
                   </div>
                   <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-cyan-400/15 text-cyan-300 border border-cyan-400/25">
-                    12 Modules
+                    13 Modules
                   </span>
                 </div>
 
