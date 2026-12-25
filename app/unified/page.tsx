@@ -1,5 +1,5 @@
-import UnifiedBenefitsLogsModule from "@/modules/unified/benefits-logs/UnifiedBenefitsLogsModule";
+import UnifiedHubModule from "@/modules/unified/UnifiedHubModule";
 
-export default function Page() {
-  return <UnifiedBenefitsLogsModule />;
+export default function UnifiedPage() {
+  return <UnifiedHubModule />;
 }
