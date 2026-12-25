@@ -120,7 +120,7 @@ async function directusFetchJson(
   path: string,
   method: "GET" | "POST" | "PATCH" = "GET",
   payload?: unknown,
-  timeoutMs = 12000
+  timeoutMs = 5000
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -164,7 +164,7 @@ export async function GET(req: NextRequest) {
       : null;
 
     const targetCompanies = COMPANIES.filter(
-      (c) => Boolean(c.apiBase) && (!selectedIds || selectedIds.has(c.id))
+      (c) => Boolean(c.apiBase) && !c.hidden && (!selectedIds || selectedIds.has(c.id))
     );
 
     const pendingFilter = JSON.stringify({
@@ -177,12 +177,20 @@ export async function GET(req: NextRequest) {
     const companyResults = await Promise.all(
       targetCompanies.map(async (company) => {
         try {
-          const [logsJson, schedulesJson] = await Promise.all([
+          // Round 1: Fetch pending logs, schedules, and departments in parallel
+          const [logsJson, schedulesJson, deptsJson] = await Promise.all([
             directusFetchJson(
               company,
               `/items/attendance_log?filter=${encodeURIComponent(pendingFilter)}&limit=250&sort=-log_date&fields=log_id,user_id,department_id,log_date,time_in,lunch_start,lunch_end,break_start,break_end,time_out,status,approve_status`
             ),
-            directusFetchJson(company, `/items/department_schedule?limit=-1&fields=*`).catch(() => null),
+            directusFetchJson(
+              company,
+              `/items/department_schedule?limit=-1&fields=department_id,work_start,work_end,lunch_start,lunch_end`
+            ).catch(() => null),
+            directusFetchJson(
+              company,
+              `/items/department?limit=-1&fields=department_id,department_name`
+            ).catch(() => null),
           ]);
 
           const logs: Array<Record<string, unknown>> = Array.isArray(logsJson?.data)
@@ -207,11 +215,15 @@ export async function GET(req: NextRequest) {
               logs.map((l) => Number(l.user_id)).filter((id) => Number.isFinite(id) && id > 0)
             )
           );
-          const deptIds = new Set<number>();
-          for (const l of logs) {
-            if (l.department_id) deptIds.add(Number(l.department_id));
-          }
+          const logDates = Array.from(
+            new Set(
+              logs
+                .map((l) => String(l.log_date || "").split("T")[0])
+                .filter(Boolean)
+            )
+          );
 
+          // Round 2: Fetch only needed users + approved OT scoped to exact log dates
           const [usersJson, otJson] = await Promise.all([
             userIds.length > 0
               ? directusFetchJson(
@@ -219,10 +231,10 @@ export async function GET(req: NextRequest) {
                   `/items/user?filter[user_id][_in]=${userIds.join(",")}&limit=-1&fields=user_id,user_fname,user_lname,user_department,is_flexible_schedule`
                 ).catch(() => null)
               : Promise.resolve(null),
-            userIds.length > 0
+            userIds.length > 0 && logDates.length > 0
               ? directusFetchJson(
                   company,
-                  `/items/overtime_request?filter[user_id][_in]=${userIds.join(",")}&filter[status][_eq]=approved&limit=-1&fields=user_id,request_date,duration_minutes`
+                  `/items/overtime_request?filter[user_id][_in]=${userIds.join(",")}&filter[request_date][_in]=${logDates.join(",")}&filter[status][_eq]=approved&limit=-1&fields=user_id,request_date,duration_minutes`
                 ).catch(() => null)
               : Promise.resolve(null),
           ]);
@@ -245,21 +257,14 @@ export async function GET(req: NextRequest) {
             is_flexible_schedule?: unknown;
           }>) || []) {
             usersMap.set(Number(u.user_id), u);
-            if (u.user_department) deptIds.add(Number(u.user_department));
           }
 
           const deptsMap = new Map<number, string>();
-          if (deptIds.size > 0) {
-            const deptsJson = await directusFetchJson(
-              company,
-              `/items/department?filter[department_id][_in]=${Array.from(deptIds).join(",")}&limit=-1&fields=department_id,department_name`
-            ).catch(() => null);
-            for (const d of (deptsJson?.data as Array<{
-              department_id: number;
-              department_name?: string;
-            }>) || []) {
-              deptsMap.set(Number(d.department_id), String(d.department_name || ""));
-            }
+          for (const d of (deptsJson?.data as Array<{
+            department_id: number;
+            department_name?: string;
+          }>) || []) {
+            deptsMap.set(Number(d.department_id), String(d.department_name || ""));
           }
 
           const schedMap = new Map<
