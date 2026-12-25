@@ -17,6 +17,7 @@ import {
   PhilippinePeso,
   PiggyBank,
   Send,
+  Settings,
   Users,
 } from "lucide-react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -89,6 +90,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     href: "/unified/payslip-dispatch",
     icon: Send,
     accent: "text-cyan-600 bg-cyan-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "System Settings",
+    description: "Configure per-company payroll rates, special holiday policy, minimum wage, and workflow.",
+    href: "/unified/settings",
+    icon: Settings,
+    accent: "text-slate-600 bg-slate-500/10",
     group: "Approvals & Dispatch",
   },
   {

@@ -53,7 +53,13 @@ const DEFAULT_SHORTCUTS: Shortcut[] = [
   { id: "close", name: "Close Modals/Search", keys: "Esc", category: "General" },
 ];
 
-export function SettingsModule() {
+export function SettingsModule({
+  defaultTab = "general",
+  hideHeader = false,
+}: {
+  defaultTab?: string;
+  hideHeader?: boolean;
+} = {}) {
   const { theme, setTheme } = useTheme();
   const { 
     activeColor, 
@@ -76,7 +82,7 @@ export function SettingsModule() {
     if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow", "payroll-settings"].includes(tabParam)) {
       return tabParam;
     }
-    return "general";
+    return defaultTab;
   });
   
   const [compactMode, setCompactMode] = useState(() => {
@@ -177,11 +183,13 @@ export function SettingsModule() {
   };
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100">System Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage your interface preferences, keyboard shortcuts, workflow, and payroll general settings.</p>
-      </div>
+    <div className={hideHeader ? "px-6 pb-8 max-w-5xl mx-auto space-y-6" : "p-6 max-w-5xl mx-auto space-y-8"}>
+      {!hideHeader && (
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100">System Settings</h1>
+          <p className="text-muted-foreground mt-1">Manage your interface preferences, keyboard shortcuts, workflow, and payroll general settings.</p>
+        </div>
+      )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 mb-8 h-auto sm:h-12 bg-gray-100 dark:bg-gray-800 p-1.5 rounded-xl gap-1">
