@@ -257,9 +257,47 @@ export function EditAttendanceModule() {
   const effectiveFrom = quickDay || dateFrom;
   const effectiveTo = quickDay || dateTo;
 
+  const syncEmpEditMapFromLogs = useCallback(
+    (logs: AttendanceLogRaw[], fromStr: string, toStr: string) => {
+      if (!fromStr || !toStr) {
+        setEmpEditMap({});
+        return;
+      }
+      const start = parseISO(fromStr);
+      const end = parseISO(toStr);
+      if (!isValid(start) || !isValid(end) || start > end) {
+        setEmpEditMap({});
+        return;
+      }
+      const byDate = new Map<string, AttendanceLogRaw>();
+      for (const log of logs) {
+        const d = String(log.log_date || "").split("T")[0];
+        if (d) byDate.set(d, log);
+      }
+      const next: Record<string, TimeFields> = {};
+      for (const d of eachDayOfInterval({ start, end })) {
+        const ymd = format(d, "yyyy-MM-dd");
+        const existing = byDate.get(ymd);
+        next[ymd] = existing
+          ? {
+              time_in: normalizeToHHMM(existing.time_in),
+              lunch_start: normalizeToHHMM(existing.lunch_start),
+              lunch_end: normalizeToHHMM(existing.lunch_end),
+              break_start: normalizeToHHMM(existing.break_start),
+              break_end: normalizeToHHMM(existing.break_end),
+              time_out: normalizeToHHMM(existing.time_out),
+            }
+          : { ...EMPTY_TIMES };
+      }
+      setEmpEditMap(next);
+    },
+    []
+  );
+
   const loadEmployeeLogs = useCallback(async () => {
     if (!selectedEmployeeId || !effectiveFrom || !effectiveTo) {
       setEmpLogs([]);
+      setEmpEditMap({});
       return;
     }
     try {
@@ -276,14 +314,16 @@ export function EditAttendanceModule() {
       if (!res.ok) {
         throw new Error(json?.error || "Failed to load employee attendance logs");
       }
-      setEmpLogs(Array.isArray(json?.data) ? json.data : []);
+      const fetched: AttendanceLogRaw[] = Array.isArray(json?.data) ? json.data : [];
+      setEmpLogs(fetched);
+      syncEmpEditMapFromLogs(fetched, effectiveFrom, effectiveTo);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load logs";
       toast.error(msg);
     } finally {
       setEmpLogsLoading(false);
     }
-  }, [selectedEmployeeId, effectiveFrom, effectiveTo]);
+  }, [selectedEmployeeId, effectiveFrom, effectiveTo, syncEmpEditMapFromLogs]);
 
   useEffect(() => {
     void loadEmployeeLogs();
@@ -327,14 +367,6 @@ export function EditAttendanceModule() {
       };
     });
   }, [selectedEmployeeId, effectiveFrom, effectiveTo, empLogs]);
-
-  useEffect(() => {
-    const next: Record<string, TimeFields> = {};
-    for (const r of employeeDayRows) {
-      next[r.key] = { ...r.initial };
-    }
-    setEmpEditMap(next);
-  }, [employeeDayRows]);
 
   const dirtyEmpRows = useMemo(() => {
     return employeeDayRows.filter((r) => {
@@ -385,12 +417,36 @@ export function EditAttendanceModule() {
       if (!res.ok) {
         throw new Error(json?.error || "Failed to save attendance log");
       }
+      const savedResult = Array.isArray(json?.results) ? json.results[0] : null;
+      const savedLogId = Number(savedResult?.log_id ?? row.log_id ?? 0);
+      const updatedLog: AttendanceLogRaw = {
+        log_id: savedLogId,
+        user_id: selectedEmployee.user_id,
+        department_id: Number(selectedEmployee.department_id ?? 0),
+        log_date: row.log_date,
+        time_in: cur.time_in || null,
+        lunch_start: cur.lunch_start || null,
+        lunch_end: cur.lunch_end || null,
+        break_start: cur.break_start || null,
+        break_end: cur.break_end || null,
+        time_out: cur.time_out || null,
+        approve_status: row.approve_status ?? "pending",
+      };
+      setEmpLogs((prev) => {
+        const idx = prev.findIndex((l) => String(l.log_date || "").split("T")[0] === row.log_date);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], ...updatedLog };
+          return copy;
+        }
+        return [updatedLog, ...prev];
+      });
+      setEmpEditMap((prev) => ({ ...prev, [row.key]: { ...cur } }));
       toast.success(
         row.is_missing
           ? `Created attendance log for ${formatDisplayDate(row.log_date)}.`
           : `Saved attendance log for ${formatDisplayDate(row.log_date)}.`
       );
-      await loadEmployeeLogs();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save";
       toast.error(msg);
@@ -422,10 +478,41 @@ export function EditAttendanceModule() {
       if (!res.ok) {
         throw new Error(json?.error || "Failed to save attendance logs");
       }
+      const resMap = new Map<string, number>();
+      if (Array.isArray(json?.results)) {
+        for (const r of json.results as Array<{ log_date?: string; log_id?: number }>) {
+          if (r.log_date && r.log_id) resMap.set(r.log_date, Number(r.log_id));
+        }
+      }
+      setEmpLogs((prev) => {
+        const byDate = new Map<string, AttendanceLogRaw>();
+        for (const l of prev) {
+          byDate.set(String(l.log_date || "").split("T")[0], l);
+        }
+        for (const item of items) {
+          const existing = byDate.get(item.log_date);
+          const resolvedId = resMap.get(item.log_date) ?? item.log_id ?? existing?.log_id ?? 0;
+          byDate.set(item.log_date, {
+            ...(existing ?? {
+              user_id: selectedEmployee.user_id,
+              department_id: Number(selectedEmployee.department_id ?? 0),
+              log_date: item.log_date,
+              approve_status: "pending",
+            }),
+            log_id: resolvedId,
+            time_in: item.time_in || null,
+            lunch_start: item.lunch_start || null,
+            lunch_end: item.lunch_end || null,
+            break_start: item.break_start || null,
+            break_end: item.break_end || null,
+            time_out: item.time_out || null,
+          });
+        }
+        return Array.from(byDate.values());
+      });
       toast.success(
         `Saved ${items.length} attendance log${items.length === 1 ? "" : "s"}.`
       );
-      await loadEmployeeLogs();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save changes";
       toast.error(msg);
@@ -435,6 +522,31 @@ export function EditAttendanceModule() {
   };
 
   // ==================== BY-DATE (DAILY) TAB ====================
+
+  const syncDailyEditMap = useCallback(
+    (userList: EmployeeMeta[], logs: AttendanceLogRaw[]) => {
+      const byUser = new Map<number, AttendanceLogRaw>();
+      for (const log of logs) {
+        byUser.set(Number(log.user_id), log);
+      }
+      const next: Record<number, TimeFields> = {};
+      for (const u of userList) {
+        const existing = byUser.get(u.user_id);
+        next[u.user_id] = existing
+          ? {
+              time_in: normalizeToHHMM(existing.time_in),
+              lunch_start: normalizeToHHMM(existing.lunch_start),
+              lunch_end: normalizeToHHMM(existing.lunch_end),
+              break_start: normalizeToHHMM(existing.break_start),
+              break_end: normalizeToHHMM(existing.break_end),
+              time_out: normalizeToHHMM(existing.time_out),
+            }
+          : { ...EMPTY_TIMES };
+      }
+      setDailyEditMap(next);
+    },
+    []
+  );
 
   const loadDailyLogs = useCallback(async () => {
     if (!dailyDate) return;
@@ -448,14 +560,16 @@ export function EditAttendanceModule() {
       if (!res.ok) {
         throw new Error(json?.error || "Failed to load daily attendance logs");
       }
-      setDailyLogs(Array.isArray(json?.data) ? json.data : []);
+      const fetched: AttendanceLogRaw[] = Array.isArray(json?.data) ? json.data : [];
+      setDailyLogs(fetched);
+      syncDailyEditMap(users, fetched);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load daily logs";
       toast.error(msg);
     } finally {
       setDailyLoading(false);
     }
-  }, [dailyDate]);
+  }, [dailyDate, users, syncDailyEditMap]);
 
   useEffect(() => {
     void loadDailyLogs();
@@ -506,28 +620,6 @@ export function EditAttendanceModule() {
       });
   }, [users, dailyLogs, dailyShowInactive, dailyDeptFilter, dailySearch]);
 
-  useEffect(() => {
-    const byUser = new Map<number, AttendanceLogRaw>();
-    for (const log of dailyLogs) {
-      byUser.set(Number(log.user_id), log);
-    }
-    const next: Record<number, TimeFields> = {};
-    for (const u of users) {
-      const existing = byUser.get(u.user_id);
-      next[u.user_id] = existing
-        ? {
-            time_in: normalizeToHHMM(existing.time_in),
-            lunch_start: normalizeToHHMM(existing.lunch_start),
-            lunch_end: normalizeToHHMM(existing.lunch_end),
-            break_start: normalizeToHHMM(existing.break_start),
-            break_end: normalizeToHHMM(existing.break_end),
-            time_out: normalizeToHHMM(existing.time_out),
-          }
-        : { ...EMPTY_TIMES };
-    }
-    setDailyEditMap(next);
-  }, [users, dailyLogs]);
-
   const dirtyDailyRows = useMemo(() => {
     return dailyCombinedRows.filter((r) => {
       const cur = dailyEditMap[r.user_id];
@@ -576,12 +668,36 @@ export function EditAttendanceModule() {
       if (!res.ok) {
         throw new Error(json?.error || "Failed to save attendance log");
       }
+      const savedResult = Array.isArray(json?.results) ? json.results[0] : null;
+      const savedLogId = Number(savedResult?.log_id ?? row.log_id ?? 0);
+      const updatedLog: AttendanceLogRaw = {
+        log_id: savedLogId,
+        user_id: row.user_id,
+        department_id: Number(row.department_id ?? 0),
+        log_date: dailyDate,
+        time_in: cur.time_in || null,
+        lunch_start: cur.lunch_start || null,
+        lunch_end: cur.lunch_end || null,
+        break_start: cur.break_start || null,
+        break_end: cur.break_end || null,
+        time_out: cur.time_out || null,
+        approve_status: "pending",
+      };
+      setDailyLogs((prev) => {
+        const idx = prev.findIndex((l) => Number(l.user_id) === row.user_id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], ...updatedLog };
+          return copy;
+        }
+        return [updatedLog, ...prev];
+      });
+      setDailyEditMap((prev) => ({ ...prev, [row.user_id]: { ...cur } }));
       toast.success(
         row.is_missing
           ? `Created attendance log for ${row.employee_name}.`
           : `Saved attendance log for ${row.employee_name}.`
       );
-      await loadDailyLogs();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save";
       toast.error(msg);
@@ -613,10 +729,41 @@ export function EditAttendanceModule() {
       if (!res.ok) {
         throw new Error(json?.error || "Failed to save attendance logs");
       }
+      const resMap = new Map<number, number>();
+      if (Array.isArray(json?.results)) {
+        for (const r of json.results as Array<{ user_id?: number; log_id?: number }>) {
+          if (r.user_id && r.log_id) resMap.set(Number(r.user_id), Number(r.log_id));
+        }
+      }
+      setDailyLogs((prev) => {
+        const byUser = new Map<number, AttendanceLogRaw>();
+        for (const l of prev) {
+          byUser.set(Number(l.user_id), l);
+        }
+        for (const item of items) {
+          const existing = byUser.get(item.user_id);
+          const resolvedId = resMap.get(item.user_id) ?? item.log_id ?? existing?.log_id ?? 0;
+          byUser.set(item.user_id, {
+            ...(existing ?? {
+              user_id: item.user_id,
+              department_id: Number(item.department_id ?? 0),
+              log_date: dailyDate,
+              approve_status: "pending",
+            }),
+            log_id: resolvedId,
+            time_in: item.time_in || null,
+            lunch_start: item.lunch_start || null,
+            lunch_end: item.lunch_end || null,
+            break_start: item.break_start || null,
+            break_end: item.break_end || null,
+            time_out: item.time_out || null,
+          });
+        }
+        return Array.from(byUser.values());
+      });
       toast.success(
         `Saved ${items.length} attendance log${items.length === 1 ? "" : "s"}.`
       );
-      await loadDailyLogs();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save changes";
       toast.error(msg);

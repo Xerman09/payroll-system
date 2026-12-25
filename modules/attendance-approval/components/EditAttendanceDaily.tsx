@@ -217,16 +217,68 @@ export function EditAttendanceDaily() {
     };
   };
 
+  const applySavedPayloadsLocally = (
+    payloads: SaveDailyApprovalPayload[],
+    results: Array<{ employee_id: number; action: "created" | "updated"; approval_id?: number }>
+  ) => {
+    const resultByEmp = new Map<number, number | null>();
+    for (const res of results) {
+      if (res.approval_id != null) {
+        resultByEmp.set(Number(res.employee_id), Number(res.approval_id));
+      }
+    }
+    const payloadByEmp = new Map<number, SaveDailyApprovalPayload>();
+    for (const p of payloads) {
+      payloadByEmp.set(Number(p.employee_id), p);
+    }
+
+    setRows((prev) =>
+      prev.map((row) => {
+        const p = payloadByEmp.get(row.employee_id);
+        if (!p) return row;
+        const resolvedApprovalId =
+          resultByEmp.get(row.employee_id) ?? row.approval_id ?? p.approval_id ?? null;
+        return {
+          ...row,
+          is_missing: false,
+          approval_id: resolvedApprovalId,
+          work_minutes: p.work_minutes,
+          late_minutes: p.late_minutes,
+          undertime_minutes: p.undertime_minutes,
+          overtime_minutes: p.overtime_minutes,
+          remarks: p.remarks ?? "",
+          status: p.status === "rejected" ? "rejected" : "approved",
+        };
+      })
+    );
+
+    setEditMap((prev) => {
+      const next = { ...prev };
+      for (const p of payloads) {
+        next[p.employee_id] = {
+          work_minutes: p.work_minutes,
+          late_minutes: p.late_minutes,
+          undertime_minutes: p.undertime_minutes,
+          overtime_minutes: p.overtime_minutes,
+          remarks: p.remarks ?? "",
+          status: p.status === "rejected" ? "rejected" : "approved",
+        };
+      }
+      return next;
+    });
+  };
+
   const handleSaveRow = async (r: DailyApprovalRow) => {
     setSavingEmpId(r.employee_id);
     try {
-      await saveDailyApprovals([buildPayload(r)]);
+      const payload = buildPayload(r);
+      const results = await saveDailyApprovals([payload]);
+      applySavedPayloadsLocally([payload], results);
       toast.success(
         r.is_missing
           ? `Created approval for ${r.employee_name}.`
           : `Saved approval for ${r.employee_name}.`
       );
-      await loadDay(selectedDate);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save approval";
       toast.error(msg);
@@ -242,11 +294,12 @@ export function EditAttendanceDaily() {
     }
     setBulkSaving(true);
     try {
-      await saveDailyApprovals(dirtyVisibleRows.map(buildPayload));
+      const payloads = dirtyVisibleRows.map(buildPayload);
+      const results = await saveDailyApprovals(payloads);
+      applySavedPayloadsLocally(payloads, results);
       toast.success(
-        `Saved ${dirtyVisibleRows.length} attendance approval record${dirtyVisibleRows.length === 1 ? "" : "s"}.`
+        `Saved ${payloads.length} attendance approval record${payloads.length === 1 ? "" : "s"}.`
       );
-      await loadDay(selectedDate);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save changes";
       toast.error(msg);

@@ -217,7 +217,7 @@ export async function fetchDailyApprovals(
 
 export async function saveDailyApprovals(
   items: SaveDailyApprovalPayload[]
-): Promise<void> {
+): Promise<Array<{ employee_id: number; action: "created" | "updated"; approval_id?: number }>> {
   const res = await fetch("/api/attendance/daily-approvals", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -227,4 +227,5 @@ export async function saveDailyApprovals(
   if (!res.ok) {
     throw new Error(json?.error || `Failed to save daily approvals (${res.status})`);
   }
+  return Array.isArray(json?.results) ? json.results : [];
 }
