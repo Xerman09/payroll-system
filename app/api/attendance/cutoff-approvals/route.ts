@@ -73,29 +73,54 @@ export async function GET(req: NextRequest) {
       _and: [
         { request_date: { _gte: from } },
         { request_date: { _lte: to } },
-        { status: { _eq: "approved" } },
+      ],
+    });
+    const utFilter = JSON.stringify({
+      _and: [
+        { request_date: { _gte: from } },
+        { request_date: { _lte: to } },
+      ],
+    });
+    const leaveFilter = JSON.stringify({
+      _and: [
+        { leave_start: { _lte: to } },
+        { leave_end: { _gte: from } },
       ],
     });
 
     const userFilter = JSON.stringify({ is_employee: { _eq: 1 } });
 
-    const [usersRaw, deptsRaw, schedulesRaw, logsRaw, approvalsRaw, overtimeRaw] =
-      await Promise.all([
-        directusGet(
-          `/items/user?filter=${encodeURIComponent(userFilter)}&limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_employee,is_flexible_schedule`
-        ),
-        directusGet(`/items/department?limit=-1&fields=department_id,department_name`),
-        directusGet(`/items/department_schedule?limit=-1&fields=*`).catch(() => []),
-        directusGet(
-          `/items/attendance_log?filter=${encodeURIComponent(logFilter)}&limit=-1&fields=log_id,user_id,department_id,log_date,time_in,lunch_start,lunch_end,break_start,break_end,time_out,status,approve_status`
-        ),
-        directusGet(
-          `/items/attendance_approval?filter=${encodeURIComponent(approvalFilter)}&limit=-1&fields=*`
-        ),
-        directusGet(
-          `/items/overtime_request?filter=${encodeURIComponent(otFilter)}&limit=-1&fields=overtime_id,user_id,request_date,duration_minutes,status`
-        ).catch(() => []),
-      ]);
+    const [
+      usersRaw,
+      deptsRaw,
+      schedulesRaw,
+      logsRaw,
+      approvalsRaw,
+      overtimeRaw,
+      undertimeRaw,
+      leaveRaw,
+    ] = await Promise.all([
+      directusGet(
+        `/items/user?filter=${encodeURIComponent(userFilter)}&limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_employee,is_flexible_schedule`
+      ),
+      directusGet(`/items/department?limit=-1&fields=department_id,department_name`),
+      directusGet(`/items/department_schedule?limit=-1&fields=*`).catch(() => []),
+      directusGet(
+        `/items/attendance_log?filter=${encodeURIComponent(logFilter)}&limit=-1&fields=log_id,user_id,department_id,log_date,time_in,lunch_start,lunch_end,break_start,break_end,time_out,status,approve_status`
+      ),
+      directusGet(
+        `/items/attendance_approval?filter=${encodeURIComponent(approvalFilter)}&limit=-1&fields=*`
+      ),
+      directusGet(
+        `/items/overtime_request?filter=${encodeURIComponent(otFilter)}&limit=-1&fields=overtime_id,user_id,request_date,ot_from,ot_to,duration_minutes,purpose,status`
+      ).catch(() => []),
+      directusGet(
+        `/items/undertime_request?filter=${encodeURIComponent(utFilter)}&limit=-1&fields=undertime_id,user_id,request_date,sched_timeout,actual_timeout,duration_minutes,reason,status`
+      ).catch(() => []),
+      directusGet(
+        `/items/leave_request?filter=${encodeURIComponent(leaveFilter)}&limit=-1&fields=leave_id,user_id,leave_type,leave_start,leave_end,total_days,reason,status,is_paid`
+      ).catch(() => []),
+    ]);
 
     const deptMap = new Map<number, string>();
     const departments = (deptsRaw as Array<{ department_id: number; department_name: string }>)
@@ -135,6 +160,12 @@ export async function GET(req: NextRequest) {
     const filteredOvertime = (overtimeRaw as Array<Record<string, unknown>>).filter((o) =>
       employeeIdSet.has(Number(o.user_id))
     );
+    const filteredUndertime = (undertimeRaw as Array<Record<string, unknown>>).filter((u) =>
+      employeeIdSet.has(Number(u.user_id))
+    );
+    const filteredLeaves = (leaveRaw as Array<Record<string, unknown>>).filter((lv) =>
+      employeeIdSet.has(Number(lv.user_id))
+    );
 
     return NextResponse.json({
       users,
@@ -143,6 +174,8 @@ export async function GET(req: NextRequest) {
       logs: filteredLogs,
       approvals: filteredApprovals,
       overtimeRequests: filteredOvertime,
+      undertimeRequests: filteredUndertime,
+      leaveRequests: filteredLeaves,
     });
   } catch (error: unknown) {
     console.error("GET /api/attendance/cutoff-approvals error:", error);

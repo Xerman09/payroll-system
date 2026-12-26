@@ -3,12 +3,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { eachDayOfInterval, format, isValid, parseISO, subMonths } from "date-fns";
 import {
+  CalendarDays,
   CalendarRange,
   Check,
   CheckCircle2,
   Clock,
   Eye,
   EyeOff,
+  Hourglass,
   Inbox,
   LayoutGrid,
   Loader2,
@@ -16,6 +18,7 @@ import {
   RotateCcw,
   Search,
   Table as TableIcon,
+  Timer,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -99,9 +102,58 @@ type OvertimeItem = {
   overtime_id: number;
   user_id: number;
   request_date: string;
+  ot_from?: string | null;
+  ot_to?: string | null;
   duration_minutes: number;
+  purpose?: string | null;
   status: string;
 };
+
+type UndertimeItem = {
+  undertime_id: number;
+  user_id: number;
+  request_date: string;
+  sched_timeout?: string | null;
+  actual_timeout?: string | null;
+  duration_minutes: number;
+  reason?: string | null;
+  status: string;
+};
+
+type LeaveItem = {
+  leave_id: number;
+  user_id: number;
+  leave_type: string;
+  leave_start: string;
+  leave_end: string;
+  total_days?: string | number | null;
+  reason?: string | null;
+  status: string;
+  is_paid?: number | boolean | null;
+};
+
+function formatStatusLabel(status?: string | null): string {
+  const s = String(status || "pending").trim().toLowerCase();
+  if (!s) return "Pending";
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function getRequestBadgeClass(kind: "ot" | "ut" | "leave", status?: string | null): string {
+  const s = String(status || "pending").toLowerCase();
+  if (s === "rejected" || s === "cancelled") {
+    return "bg-destructive/10 text-destructive border-destructive/30";
+  }
+  if (s === "pending") {
+    return "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30";
+  }
+  if (kind === "ot") {
+    return "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30";
+  }
+  if (kind === "ut") {
+    return "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30";
+  }
+  return "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30";
+}
 
 type DayEditValues = {
   work_minutes: number;
@@ -280,7 +332,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [showInactive, setShowInactive] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"cards" | "summary">("cards");
-  const [cardFilter, setCardFilter] = useState<"all" | "attended" | "pending">("attended");
+  const [cardFilter, setCardFilter] = useState<"all" | "attended" | "pending" | "requests">("attended");
 
   const [loading, setLoading] = useState<boolean>(true);
   const [users, setUsers] = useState<CutoffUser[]>([]);
@@ -289,6 +341,8 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
   const [logs, setLogs] = useState<AttendanceLogItem[]>([]);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [overtimeRequests, setOvertimeRequests] = useState<OvertimeItem[]>([]);
+  const [undertimeRequests, setUndertimeRequests] = useState<UndertimeItem[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveItem[]>([]);
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
   const [dayEdits, setDayEdits] = useState<Record<string, DayEditValues>>({});
@@ -317,6 +371,8 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
       setLogs(Array.isArray(json?.logs) ? json.logs : []);
       setApprovals(Array.isArray(json?.approvals) ? json.approvals : []);
       setOvertimeRequests(Array.isArray(json?.overtimeRequests) ? json.overtimeRequests : []);
+      setUndertimeRequests(Array.isArray(json?.undertimeRequests) ? json.undertimeRequests : []);
+      setLeaveRequests(Array.isArray(json?.leaveRequests) ? json.leaveRequests : []);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load cutoff data";
       toast.error(msg);
@@ -359,6 +415,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
   const otByUserDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const ot of overtimeRequests) {
+      if (String(ot.status || "").toLowerCase() !== "approved") continue;
       const d = String(ot.request_date || "").split("T")[0];
       const key = `${ot.user_id}:${d}`;
       map.set(key, (map.get(key) || 0) + (Number(ot.duration_minutes) || 0));
@@ -366,12 +423,54 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     return map;
   }, [overtimeRequests]);
 
+  const otReqsByUserDate = useMemo(() => {
+    const map = new Map<string, OvertimeItem[]>();
+    for (const ot of overtimeRequests) {
+      const d = String(ot.request_date || "").split("T")[0];
+      const key = `${ot.user_id}:${d}`;
+      const list = map.get(key) || [];
+      list.push(ot);
+      map.set(key, list);
+    }
+    return map;
+  }, [overtimeRequests]);
+
+  const utReqsByUserDate = useMemo(() => {
+    const map = new Map<string, UndertimeItem[]>();
+    for (const ut of undertimeRequests) {
+      const d = String(ut.request_date || "").split("T")[0];
+      const key = `${ut.user_id}:${d}`;
+      const list = map.get(key) || [];
+      list.push(ut);
+      map.set(key, list);
+    }
+    return map;
+  }, [undertimeRequests]);
+
   const cutoffDates = useMemo(() => {
     const start = parseISO(rangeFrom);
     const end = parseISO(rangeTo);
     if (!isValid(start) || !isValid(end) || start > end) return [];
     return eachDayOfInterval({ start, end }).map((d) => format(d, "yyyy-MM-dd"));
   }, [rangeFrom, rangeTo]);
+
+  const leaveReqsByUserDate = useMemo(() => {
+    const map = new Map<string, LeaveItem[]>();
+    for (const lv of leaveRequests) {
+      const startStr = String(lv.leave_start || "").split("T")[0];
+      const endStr = String(lv.leave_end || startStr).split("T")[0];
+      if (!startStr) continue;
+      for (const d of cutoffDates) {
+        if (d >= startStr && d <= endStr) {
+          const key = `${lv.user_id}:${d}`;
+          const list = map.get(key) || [];
+          list.push(lv);
+          map.set(key, list);
+        }
+      }
+    }
+    return map;
+  }, [leaveRequests, cutoffDates]);
 
   // Employee summaries across cutoff
   const employeeSummaries = useMemo(() => {
@@ -397,11 +496,17 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
         let totalLate = 0;
         let totalUndertime = 0;
         let totalOt = 0;
+        let otReqCount = 0;
+        let utReqCount = 0;
+        let leaveReqCount = 0;
 
         for (const d of cutoffDates) {
           const key = `${u.user_id}:${d}`;
           const log = logByUserDate.get(key) ?? null;
           const appr = approvalByUserDate.get(key) ?? null;
+          if ((otReqsByUserDate.get(key)?.length || 0) > 0) otReqCount += 1;
+          if ((utReqsByUserDate.get(key)?.length || 0) > 0) utReqCount += 1;
+          if ((leaveReqsByUserDate.get(key)?.length || 0) > 0) leaveReqCount += 1;
           const hasAttendance = Boolean(
             (log && (log.time_in || log.time_out)) || (appr && Number(appr.work_minutes) > 0)
           );
@@ -435,6 +540,9 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
           total_late_minutes: totalLate,
           total_undertime_minutes: totalUndertime,
           total_overtime_minutes: totalOt,
+          ot_req_count: otReqCount,
+          ut_req_count: utReqCount,
+          leave_req_count: leaveReqCount,
         };
       });
   }, [
@@ -447,6 +555,9 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     logByUserDate,
     approvalByUserDate,
     otByUserDate,
+    otReqsByUserDate,
+    utReqsByUserDate,
+    leaveReqsByUserDate,
   ]);
 
   // Left-panel list: employees with pending days first, then attended
@@ -506,6 +617,11 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
           }
         : computed;
 
+      const otReqs = otReqsByUserDate.get(key) || [];
+      const utReqs = utReqsByUserDate.get(key) || [];
+      const leaveReqs = leaveReqsByUserDate.get(key) || [];
+      const hasRequests = otReqs.length > 0 || utReqs.length > 0 || leaveReqs.length > 0;
+
       return {
         date: d,
         log,
@@ -513,6 +629,10 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
         approval_id: appr ? Number(appr.approval_id ?? appr.id ?? 0) || null : null,
         hasAttendance,
         isPending,
+        hasRequests,
+        otReqs,
+        utReqs,
+        leaveReqs,
         status: appr?.status || (log ? "pending" : "absent"),
         computed,
         initial,
@@ -524,6 +644,9 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     logByUserDate,
     approvalByUserDate,
     otByUserDate,
+    otReqsByUserDate,
+    utReqsByUserDate,
+    leaveReqsByUserDate,
     selectedSchedule,
   ]);
 
@@ -544,10 +667,15 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     () => allSelectedDayRows.filter((r) => r.isPending).length,
     [allSelectedDayRows]
   );
+  const requestsDayCount = useMemo(
+    () => allSelectedDayRows.filter((r) => r.hasRequests).length,
+    [allSelectedDayRows]
+  );
 
   const visibleDayRows = useMemo(() => {
     if (cardFilter === "attended") return allSelectedDayRows.filter((r) => r.hasAttendance);
     if (cardFilter === "pending") return allSelectedDayRows.filter((r) => r.isPending);
+    if (cardFilter === "requests") return allSelectedDayRows.filter((r) => r.hasRequests);
     return allSelectedDayRows;
   }, [allSelectedDayRows, cardFilter]);
 
@@ -845,11 +973,26 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                     )}
                   >
                     <TableCell>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-sm">{s.employee_name}</span>
                         {s.is_flexible_schedule && (
                           <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
                             Flex
+                          </Badge>
+                        )}
+                        {s.ot_req_count > 0 && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30">
+                            OT ({s.ot_req_count})
+                          </Badge>
+                        )}
+                        {s.ut_req_count > 0 && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30">
+                            UT ({s.ut_req_count})
+                          </Badge>
+                        )}
+                        {s.leave_req_count > 0 && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30">
+                            Leave ({s.leave_req_count})
                           </Badge>
                         )}
                       </div>
@@ -971,6 +1114,25 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                         #{emp.user_id} • {emp.department_name || "No Dept"} •{" "}
                         {emp.days_attended} {emp.days_attended === 1 ? "day" : "days"}
                       </div>
+                      {(emp.ot_req_count > 0 || emp.ut_req_count > 0 || emp.leave_req_count > 0) && (
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          {emp.ot_req_count > 0 && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30">
+                              OT {emp.ot_req_count}
+                            </Badge>
+                          )}
+                          {emp.ut_req_count > 0 && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30">
+                              UT {emp.ut_req_count}
+                            </Badge>
+                          )}
+                          {emp.leave_req_count > 0 && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30">
+                              Leave {emp.leave_req_count}
+                            </Badge>
+                          )}
+                        </div>
+                      )}
                     </button>
                   );
                 })}
@@ -1070,6 +1232,15 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                     >
                       Pending ({pendingActionCount})
                     </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={cardFilter === "requests" ? "default" : "outline"}
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => setCardFilter("requests")}
+                    >
+                      OT / UT / Leave ({requestsDayCount})
+                    </Button>
                   </div>
                 </div>
 
@@ -1116,6 +1287,78 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                                   No Log
                                 </Badge>
                               )}
+
+                              {row.otReqs.map((ot) => (
+                                <Badge
+                                  key={`ot-${ot.overtime_id}`}
+                                  variant="outline"
+                                  className={cn(
+                                    "text-[10px] gap-1 font-medium",
+                                    getRequestBadgeClass("ot", ot.status)
+                                  )}
+                                  title={[
+                                    `Overtime (${formatStatusLabel(ot.status)})`,
+                                    ot.ot_from || ot.ot_to
+                                      ? `${formatTime12h(ot.ot_from)} – ${formatTime12h(ot.ot_to)}`
+                                      : null,
+                                    ot.duration_minutes ? `${ot.duration_minutes} mins` : null,
+                                    ot.purpose ? `Purpose: ${ot.purpose}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" • ")}
+                                >
+                                  <Timer className="h-3 w-3" />
+                                  OT: {formatStatusLabel(ot.status)}
+                                  {ot.duration_minutes ? ` (${ot.duration_minutes}m)` : ""}
+                                </Badge>
+                              ))}
+
+                              {row.utReqs.map((ut) => (
+                                <Badge
+                                  key={`ut-${ut.undertime_id}`}
+                                  variant="outline"
+                                  className={cn(
+                                    "text-[10px] gap-1 font-medium",
+                                    getRequestBadgeClass("ut", ut.status)
+                                  )}
+                                  title={[
+                                    `Undertime (${formatStatusLabel(ut.status)})`,
+                                    ut.actual_timeout
+                                      ? `Actual Out: ${formatTime12h(ut.actual_timeout)}`
+                                      : null,
+                                    ut.duration_minutes ? `${ut.duration_minutes} mins` : null,
+                                    ut.reason ? `Reason: ${ut.reason}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" • ")}
+                                >
+                                  <Hourglass className="h-3 w-3" />
+                                  UT: {formatStatusLabel(ut.status)}
+                                  {ut.duration_minutes ? ` (${ut.duration_minutes}m)` : ""}
+                                </Badge>
+                              ))}
+
+                              {row.leaveReqs.map((lv) => (
+                                <Badge
+                                  key={`lv-${lv.leave_id}`}
+                                  variant="outline"
+                                  className={cn(
+                                    "text-[10px] gap-1 font-medium capitalize",
+                                    getRequestBadgeClass("leave", lv.status)
+                                  )}
+                                  title={[
+                                    `${lv.leave_type || "Leave"} (${formatStatusLabel(lv.status)})`,
+                                    `${formatDisplayDate(lv.leave_start)} – ${formatDisplayDate(lv.leave_end)}`,
+                                    lv.reason ? `Reason: ${lv.reason}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" • ")}
+                                >
+                                  <CalendarDays className="h-3 w-3" />
+                                  {lv.leave_type ? `${lv.leave_type} Leave` : "Leave"}:{" "}
+                                  {formatStatusLabel(lv.status)}
+                                </Badge>
+                              ))}
                             </div>
 
                             {row.log && (
@@ -1127,6 +1370,76 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                               </div>
                             )}
                           </div>
+
+                          {row.hasRequests && (
+                            <div className="space-y-1.5">
+                              {row.otReqs.map((ot) => (
+                                <div
+                                  key={`ot-info-${ot.overtime_id}`}
+                                  className="rounded-md border border-purple-500/20 bg-purple-500/5 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 text-purple-900 dark:text-purple-200"
+                                >
+                                  <span className="font-semibold inline-flex items-center gap-1">
+                                    <Timer className="h-3 w-3" />
+                                    Overtime ({formatStatusLabel(ot.status)}):
+                                  </span>
+                                  {(ot.ot_from || ot.ot_to) && (
+                                    <span className="font-mono">
+                                      {formatTime12h(ot.ot_from)} – {formatTime12h(ot.ot_to)}
+                                    </span>
+                                  )}
+                                  {ot.duration_minutes > 0 && (
+                                    <span className="font-mono font-medium">({ot.duration_minutes} mins)</span>
+                                  )}
+                                  {ot.purpose && (
+                                    <span className="text-muted-foreground truncate">• {ot.purpose}</span>
+                                  )}
+                                </div>
+                              ))}
+                              {row.utReqs.map((ut) => (
+                                <div
+                                  key={`ut-info-${ut.undertime_id}`}
+                                  className="rounded-md border border-orange-500/20 bg-orange-500/5 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 text-orange-900 dark:text-orange-200"
+                                >
+                                  <span className="font-semibold inline-flex items-center gap-1">
+                                    <Hourglass className="h-3 w-3" />
+                                    Undertime ({formatStatusLabel(ut.status)}):
+                                  </span>
+                                  {ut.actual_timeout && (
+                                    <span className="font-mono">
+                                      Out: {formatTime12h(ut.actual_timeout)}
+                                      {ut.sched_timeout ? ` (Sched: ${formatTime12h(ut.sched_timeout)})` : ""}
+                                    </span>
+                                  )}
+                                  {ut.duration_minutes > 0 && (
+                                    <span className="font-mono font-medium">({ut.duration_minutes} mins)</span>
+                                  )}
+                                  {ut.reason && (
+                                    <span className="text-muted-foreground truncate">• {ut.reason}</span>
+                                  )}
+                                </div>
+                              ))}
+                              {row.leaveReqs.map((lv) => (
+                                <div
+                                  key={`lv-info-${lv.leave_id}`}
+                                  className="rounded-md border border-blue-500/20 bg-blue-500/5 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 text-blue-900 dark:text-blue-200"
+                                >
+                                  <span className="font-semibold inline-flex items-center gap-1 capitalize">
+                                    <CalendarDays className="h-3 w-3" />
+                                    {lv.leave_type || "Leave"} Leave ({formatStatusLabel(lv.status)}):
+                                  </span>
+                                  <span>
+                                    {formatDisplayDate(lv.leave_start)} – {formatDisplayDate(lv.leave_end)}
+                                  </span>
+                                  {lv.total_days != null && (
+                                    <span className="font-mono font-medium">({lv.total_days}d)</span>
+                                  )}
+                                  {lv.reason && (
+                                    <span className="text-muted-foreground truncate">• {lv.reason}</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
 
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             <div className="space-y-1">
