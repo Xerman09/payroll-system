@@ -32,6 +32,7 @@ import {
   FileSearch,
   Landmark,
   Layers,
+  LayoutDashboard,
   GraduationCap,
   Clock,
   Send,
@@ -122,6 +123,11 @@ function Sidebar() {
         {
           panel: "Unified Workspace",
           items: [
+            {
+              title: "Dashboard",
+              href: `/unified/dashboard/${userId}`,
+              icon: <LayoutDashboard size={18} />,
+            },
             {
               title: "Unified Hub",
               href: "/unified",
