@@ -77,10 +77,12 @@ export async function GET(req: NextRequest) {
       ],
     });
 
+    const userFilter = JSON.stringify({ is_employee: { _eq: 1 } });
+
     const [usersRaw, deptsRaw, schedulesRaw, logsRaw, approvalsRaw, overtimeRaw] =
       await Promise.all([
         directusGet(
-          `/items/user?limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_flexible_schedule`
+          `/items/user?filter=${encodeURIComponent(userFilter)}&limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_employee,is_flexible_schedule`
         ),
         directusGet(`/items/department?limit=-1&fields=department_id,department_name`),
         directusGet(`/items/department_schedule?limit=-1&fields=*`).catch(() => []),
@@ -106,6 +108,7 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => a.department_name.localeCompare(b.department_name));
 
     const users = (usersRaw as Array<Record<string, unknown>>)
+      .filter((u) => isBitTrue(u.is_employee))
       .map((u) => {
         const id = Number(u.user_id);
         const deptId = u.user_department != null ? Number(u.user_department) : null;
@@ -122,13 +125,24 @@ export async function GET(req: NextRequest) {
       })
       .sort((a, b) => a.employee_name.localeCompare(b.employee_name));
 
+    const employeeIdSet = new Set(users.map((u) => u.user_id));
+    const filteredLogs = (logsRaw as Array<Record<string, unknown>>).filter((l) =>
+      employeeIdSet.has(Number(l.user_id))
+    );
+    const filteredApprovals = (approvalsRaw as Array<Record<string, unknown>>).filter((a) =>
+      employeeIdSet.has(Number(a.employee_id))
+    );
+    const filteredOvertime = (overtimeRaw as Array<Record<string, unknown>>).filter((o) =>
+      employeeIdSet.has(Number(o.user_id))
+    );
+
     return NextResponse.json({
       users,
       departments,
       schedules: schedulesRaw,
-      logs: logsRaw,
-      approvals: approvalsRaw,
-      overtimeRequests: overtimeRaw,
+      logs: filteredLogs,
+      approvals: filteredApprovals,
+      overtimeRequests: filteredOvertime,
     });
   } catch (error: unknown) {
     console.error("GET /api/attendance/cutoff-approvals error:", error);
