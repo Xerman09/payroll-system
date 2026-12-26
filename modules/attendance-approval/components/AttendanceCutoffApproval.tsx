@@ -68,6 +68,7 @@ type DeptSchedule = {
   lunch_end?: string | null;
   break_start?: string | null;
   break_end?: string | null;
+  grace_period?: number | null;
 };
 
 type AttendanceLogItem = {
@@ -230,89 +231,141 @@ function computeCutoffRange(
   return { from: `${prevYm}-26`, to: `${yStr}-${mStr}-10` };
 }
 
+function parseLocalDateTimeMs(
+  logDateYmd: string,
+  timeOrDt?: string | null
+): number | null {
+  if (!timeOrDt) return null;
+  const s = String(timeOrDt).trim();
+  if (!s) return null;
+
+  // Full date-time string: YYYY-MM-DD[T ]HH:mm(:ss)
+  const fullMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (fullMatch) {
+    const y = Number(fullMatch[1]);
+    const mo = Number(fullMatch[2]);
+    const d = Number(fullMatch[3]);
+    const hh = Number(fullMatch[4]);
+    const mm = Number(fullMatch[5]);
+    const ss = Number(fullMatch[6] || 0);
+    return new Date(y, mo - 1, d, hh, mm, ss).getTime();
+  }
+
+  // Time-only string: HH:mm(:ss) -> combine with logDateYmd
+  const baseMatch = String(logDateYmd || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const timeMatch = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (baseMatch && timeMatch) {
+    const y = Number(baseMatch[1]);
+    const mo = Number(baseMatch[2]);
+    const d = Number(baseMatch[3]);
+    const hh = Number(timeMatch[1]);
+    const mm = Number(timeMatch[2]);
+    const ss = Number(timeMatch[3] || 0);
+    return new Date(y, mo - 1, d, hh, mm, ss).getTime();
+  }
+
+  return null;
+}
+
 function computeMinutesForLog(args: {
+  dateYmd: string;
   log: AttendanceLogItem | null;
   schedule: DeptSchedule | null;
   isFlexible: boolean;
   approvedOtMinutes: number;
+  noTimeOutPenalty: number;
 }): DayEditValues {
-  const { log, schedule, isFlexible, approvedOtMinutes } = args;
-  if (!log || (!log.time_in && !log.time_out)) {
+  const { dateYmd, log, schedule, isFlexible, approvedOtMinutes, noTimeOutPenalty } = args;
+  const FULL_DAY_MINUTES = 480;
+  const graceMinutes =
+    schedule?.grace_period != null && Number.isFinite(Number(schedule.grace_period))
+      ? Number(schedule.grace_period)
+      : 5;
+
+  const timeInMs = parseLocalDateTimeMs(dateYmd, log?.time_in);
+  const timeOutMs = parseLocalDateTimeMs(dateYmd, log?.time_out);
+
+  // 1. Absent guard: if no time_in, everything is 0
+  if (!log || timeInMs === null) {
     return {
       work_minutes: 0,
       late_minutes: 0,
       undertime_minutes: 0,
-      overtime_minutes: clampNonNegInt(approvedOtMinutes),
+      overtime_minutes: 0,
       remarks: "",
     };
   }
 
-  const schedStart = parseMinutesOfDay(schedule?.work_start) ?? 8 * 60;
-  const schedEnd = parseMinutesOfDay(schedule?.work_end) ?? 17 * 60;
-  const schedLunchStart = parseMinutesOfDay(schedule?.lunch_start) ?? 12 * 60;
-  const schedLunchEnd = parseMinutesOfDay(schedule?.lunch_end) ?? 13 * 60;
-  const lunchDuration = Math.max(0, schedLunchEnd - schedLunchStart);
-
-  const tIn = parseMinutesOfDay(log.time_in);
-  const tOut = parseMinutesOfDay(log.time_out);
-
-  if (tIn === null) {
-    return {
-      work_minutes: 0,
-      late_minutes: 0,
-      undertime_minutes: 0,
-      overtime_minutes: clampNonNegInt(approvedOtMinutes),
-      remarks: "",
-    };
+  const schedStartMs = parseLocalDateTimeMs(dateYmd, schedule?.work_start || "08:00")!;
+  let schedEndMs = parseLocalDateTimeMs(dateYmd, schedule?.work_end || "17:00")!;
+  if (schedEndMs <= schedStartMs) {
+    // Overnight department schedule (e.g. 22:00 - 06:00)
+    schedEndMs += 24 * 60 * 60 * 1000;
   }
 
-  const lateMinutes = !isFlexible && tIn > schedStart ? tIn - schedStart : 0;
+  // 2. Work minutes: always 480 (full day) when clocked in; late/undertime are tracked separately
+  const workMinutes = FULL_DAY_MINUTES;
 
-  if (tOut === null) {
-    // Missing timeout — default 0 work / 60m undertime penalty or let admin adjust
-    return {
-      work_minutes: 0,
-      late_minutes: lateMinutes,
-      undertime_minutes: 60,
-      overtime_minutes: clampNonNegInt(approvedOtMinutes),
-      remarks: "No time-out logged",
-    };
-  }
-
-  let effectiveOut = tOut;
-  if (effectiveOut < tIn) {
-    // Overnight shift wrap
-    effectiveOut += 24 * 60;
-  }
-
-  const effectiveIn = Math.max(tIn, isFlexible ? tIn : schedStart);
-  const cappedRegularOut = Math.min(effectiveOut, schedEnd);
-  let rawSpan = Math.max(0, cappedRegularOut - effectiveIn);
-
-  // Deduct lunch if shift spans across lunch window
-  if (effectiveIn < schedLunchStart && cappedRegularOut > schedLunchEnd) {
-    rawSpan = Math.max(0, rawSpan - lunchDuration);
-  } else if (log.lunch_start && log.lunch_end) {
-    const ls = parseMinutesOfDay(log.lunch_start);
-    const le = parseMinutesOfDay(log.lunch_end);
-    if (ls !== null && le !== null && le > ls) {
-      rawSpan = Math.max(0, rawSpan - (le - ls));
+  // 3. Late calculation (with grace period & flexible schedule exemption)
+  let lateMinutes = 0;
+  if (timeInMs > schedEndMs) {
+    lateMinutes = isFlexible ? 0 : 240;
+  } else {
+    const diffMins = Math.floor((timeInMs - schedStartMs) / 60000);
+    if (!isFlexible && diffMins > graceMinutes) {
+      lateMinutes = diffMins;
+    } else {
+      lateMinutes = 0;
     }
   }
 
-  const undertimeMinutes = effectiveOut < schedEnd ? schedEnd - effectiveOut : 0;
-  const rawOtAfterShift = Math.max(0, effectiveOut - schedEnd);
-  const overtimeMinutes =
-    approvedOtMinutes > 0
-      ? Math.min(rawOtAfterShift || approvedOtMinutes, approvedOtMinutes)
-      : 0;
+  // 4. Undertime calculation (handles next-day timeOutMs & configurable missing time-out penalty)
+  let undertimeMinutes = 0;
+  let remarks = "";
+  if (timeOutMs !== null) {
+    let effectiveOutMs = timeOutMs;
+    // If time_out was stored as time-only or same-day early-morning after midnight without +1d date,
+    // and is before timeInMs, wrap to next day for calculation safety
+    if (effectiveOutMs < timeInMs) {
+      effectiveOutMs += 24 * 60 * 60 * 1000;
+    }
+    if (effectiveOutMs < schedEndMs) {
+      undertimeMinutes = Math.floor((schedEndMs - effectiveOutMs) / 60000);
+    } else {
+      undertimeMinutes = 0;
+    }
+
+    // 5. Overtime calculation: excess after scheduled work_end capped by approved OT request
+    let overtimeMinutes = 0;
+    if (effectiveOutMs > schedEndMs && approvedOtMinutes > 0) {
+      const excessOut = Math.floor((effectiveOutMs - schedEndMs) / 60000);
+      overtimeMinutes = Math.min(excessOut, clampNonNegInt(approvedOtMinutes));
+    }
+
+    return {
+      work_minutes: workMinutes,
+      late_minutes: clampNonNegInt(lateMinutes),
+      undertime_minutes: clampNonNegInt(undertimeMinutes),
+      overtime_minutes: clampNonNegInt(overtimeMinutes),
+      remarks,
+    };
+  }
+
+  // Missing time-out: apply configurable penalty with 480-minute cap balancing
+  const penalty = clampNonNegInt(noTimeOutPenalty);
+  if (lateMinutes + penalty > FULL_DAY_MINUTES) {
+    undertimeMinutes = Math.max(0, FULL_DAY_MINUTES - lateMinutes);
+  } else {
+    undertimeMinutes = penalty;
+  }
+  remarks = "No time-out logged";
 
   return {
-    work_minutes: clampNonNegInt(rawSpan),
+    work_minutes: workMinutes,
     late_minutes: clampNonNegInt(lateMinutes),
     undertime_minutes: clampNonNegInt(undertimeMinutes),
-    overtime_minutes: clampNonNegInt(overtimeMinutes),
-    remarks: "",
+    overtime_minutes: 0,
+    remarks,
   };
 }
 
@@ -343,6 +396,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
   const [overtimeRequests, setOvertimeRequests] = useState<OvertimeItem[]>([]);
   const [undertimeRequests, setUndertimeRequests] = useState<UndertimeItem[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveItem[]>([]);
+  const [noTimeOutPenalty, setNoTimeOutPenalty] = useState<number>(240);
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
   const [dayEdits, setDayEdits] = useState<Record<string, DayEditValues>>({});
@@ -373,6 +427,9 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
       setOvertimeRequests(Array.isArray(json?.overtimeRequests) ? json.overtimeRequests : []);
       setUndertimeRequests(Array.isArray(json?.undertimeRequests) ? json.undertimeRequests : []);
       setLeaveRequests(Array.isArray(json?.leaveRequests) ? json.leaveRequests : []);
+      if (typeof json?.noTimeOutPenalty === "number" && Number.isFinite(json.noTimeOutPenalty)) {
+        setNoTimeOutPenalty(clampNonNegInt(json.noTimeOutPenalty));
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load cutoff data";
       toast.error(msg);
@@ -520,10 +577,12 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
           } else if (log && (log.time_in || log.time_out)) {
             pendingDays += 1;
             const est = computeMinutesForLog({
+              dateYmd: d,
               log,
               schedule: sched,
               isFlexible: u.is_flexible_schedule,
               approvedOtMinutes: otByUserDate.get(key) || 0,
+              noTimeOutPenalty,
             });
             totalWork += est.work_minutes;
             totalLate += est.late_minutes;
@@ -558,6 +617,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     otReqsByUserDate,
     utReqsByUserDate,
     leaveReqsByUserDate,
+    noTimeOutPenalty,
   ]);
 
   // Left-panel list: employees with pending days first, then attended
@@ -596,10 +656,12 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
       const appr = approvalByUserDate.get(key) ?? null;
       const approvedOt = otByUserDate.get(key) || 0;
       const computed = computeMinutesForLog({
+        dateYmd: d,
         log,
         schedule: selectedSchedule,
         isFlexible: selectedEmployee.is_flexible_schedule,
         approvedOtMinutes: approvedOt,
+        noTimeOutPenalty,
       });
 
       const hasAttendance = Boolean(
@@ -648,6 +710,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     utReqsByUserDate,
     leaveReqsByUserDate,
     selectedSchedule,
+    noTimeOutPenalty,
   ]);
 
   // Reset edit map whenever selected employee or underlying data changes
