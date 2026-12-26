@@ -99,6 +99,7 @@ export async function GET(req: NextRequest) {
       overtimeRaw,
       undertimeRaw,
       leaveRaw,
+      penaltySettingRaw,
     ] = await Promise.all([
       directusGet(
         `/items/user?filter=${encodeURIComponent(userFilter)}&limit=-1&fields=user_id,user_fname,user_lname,user_department,is_deleted,is_employee,is_flexible_schedule`
@@ -120,7 +121,17 @@ export async function GET(req: NextRequest) {
       directusGet(
         `/items/leave_request?filter=${encodeURIComponent(leaveFilter)}&limit=-1&fields=leave_id,user_id,leave_type,leave_start,leave_end,total_days,reason,status,is_paid`
       ).catch(() => []),
+      directusGet(
+        `/items/general_setting?filter[setting_key][_eq]=payroll_no_time_out_undertime_amount&limit=1&fields=setting_value`
+      ).catch(() => []),
     ]);
+
+    const rawPenaltyVal = (penaltySettingRaw as Array<{ setting_value?: unknown }>)?.[0]?.setting_value;
+    const parsedPenalty =
+      rawPenaltyVal !== undefined && rawPenaltyVal !== null && String(rawPenaltyVal).trim() !== ""
+        ? Number(rawPenaltyVal)
+        : NaN;
+    const noTimeOutPenalty = Number.isFinite(parsedPenalty) && parsedPenalty >= 0 ? Math.trunc(parsedPenalty) : 240;
 
     const deptMap = new Map<number, string>();
     const departments = (deptsRaw as Array<{ department_id: number; department_name: string }>)
@@ -176,6 +187,7 @@ export async function GET(req: NextRequest) {
       overtimeRequests: filteredOvertime,
       undertimeRequests: filteredUndertime,
       leaveRequests: filteredLeaves,
+      noTimeOutPenalty,
     });
   } catch (error: unknown) {
     console.error("GET /api/attendance/cutoff-approvals error:", error);
