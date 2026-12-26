@@ -12,10 +12,11 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Loader2,
   User,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Separator } from "@/components/ui/separator";
@@ -40,6 +41,8 @@ export function CalendarManagementModule() {
 
   // Modal States
   const [modalOpen, setModalOpen] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<null | "save" | "applyAll">(null);
+  const isSubmittingRef = useRef(false);
 
   // Form States
   const [holidayDate, setHolidayDate] = useState("");
@@ -160,29 +163,32 @@ export function CalendarManagementModule() {
   };
 
   const handleSaveHoliday = async () => {
-    if (!holidayDate || !description) {
-      alert("Please fill all required fields");
+    if (isSubmittingRef.current) return;
+    if (!holidayDate || !description.trim()) {
+      toast.error("Please fill all required fields");
       return;
     }
 
-    const cutoffSettingId = await getCutoffSettingId(holidayDate);
-
-    const payload: Partial<Holiday> = {
-      holiday_date: holidayDate,
-      last_working_day: lastWorkingDay || null,
-      description,
-      holiday_type: holidayType,
-      is_recurring: isRecurring ? 1 : 0,
-      is_paid: isPaid ? 1 : 0,
-      cutoff_setting_id: cutoffSettingId,
-      updated_by: Number(getSessionUserId()),
-    };
-
-    if (!editingHolidayId) {
-      payload.created_by = Number(getSessionUserId());
-    }
-
+    isSubmittingRef.current = true;
+    setSubmittingAction("save");
     try {
+      const cutoffSettingId = await getCutoffSettingId(holidayDate);
+
+      const payload: Partial<Holiday> = {
+        holiday_date: holidayDate,
+        last_working_day: lastWorkingDay || null,
+        description: description.trim(),
+        holiday_type: holidayType,
+        is_recurring: isRecurring ? 1 : 0,
+        is_paid: isPaid ? 1 : 0,
+        cutoff_setting_id: cutoffSettingId,
+        updated_by: Number(getSessionUserId()),
+      };
+
+      if (!editingHolidayId) {
+        payload.created_by = Number(getSessionUserId());
+      }
+
       if (editingHolidayId) {
         await calendarApi.updateHoliday(editingHolidayId, payload);
       } else {
@@ -196,40 +202,46 @@ export function CalendarManagementModule() {
       console.error("Failed to save holiday:", err);
       const msg = err instanceof Error ? err.message : "Failed to save holiday";
       toast.error(msg);
+    } finally {
+      isSubmittingRef.current = false;
+      setSubmittingAction(null);
     }
   };
 
   const handleApplyToAll = async () => {
-    if (!holidayDate || !description) {
-      alert("Please fill all required fields");
+    if (isSubmittingRef.current) return;
+    if (!holidayDate || !description.trim()) {
+      toast.error("Please fill all required fields");
       return;
     }
 
-    const cutoffSettingId = await getCutoffSettingId(holidayDate);
-
-    const localPayload: Partial<Holiday> = {
-      holiday_date: holidayDate,
-      last_working_day: lastWorkingDay || null,
-      description,
-      holiday_type: holidayType,
-      is_recurring: isRecurring ? 1 : 0,
-      is_paid: isPaid ? 1 : 0,
-      cutoff_setting_id: cutoffSettingId,
-      created_by: Number(getSessionUserId()),
-      updated_by: Number(getSessionUserId()),
-    };
-
-    const globalPayload: Partial<Holiday> = {
-      holiday_date: holidayDate,
-      last_working_day: lastWorkingDay || null,
-      description,
-      holiday_type: holidayType,
-      is_recurring: isRecurring ? 1 : 0,
-      is_paid: isPaid ? 1 : 0,
-      cutoff_setting_id: cutoffSettingId,
-    };
-
+    isSubmittingRef.current = true;
+    setSubmittingAction("applyAll");
     try {
+      const cutoffSettingId = await getCutoffSettingId(holidayDate);
+
+      const localPayload: Partial<Holiday> = {
+        holiday_date: holidayDate,
+        last_working_day: lastWorkingDay || null,
+        description: description.trim(),
+        holiday_type: holidayType,
+        is_recurring: isRecurring ? 1 : 0,
+        is_paid: isPaid ? 1 : 0,
+        cutoff_setting_id: cutoffSettingId,
+        created_by: Number(getSessionUserId()),
+        updated_by: Number(getSessionUserId()),
+      };
+
+      const globalPayload: Partial<Holiday> = {
+        holiday_date: holidayDate,
+        last_working_day: lastWorkingDay || null,
+        description: description.trim(),
+        holiday_type: holidayType,
+        is_recurring: isRecurring ? 1 : 0,
+        is_paid: isPaid ? 1 : 0,
+        cutoff_setting_id: cutoffSettingId,
+      };
+
       // 1. Create locally first to ensure author (created_by) is attributed properly
       await calendarApi.createHoliday(localPayload).catch((e) => {
         console.error("Local creation failed before Apply to All:", e);
@@ -254,6 +266,9 @@ export function CalendarManagementModule() {
       console.error("Failed to apply holiday to all companies:", err);
       const msg = err instanceof Error ? err.message : "Failed to apply to all";
       toast.error(msg);
+    } finally {
+      isSubmittingRef.current = false;
+      setSubmittingAction(null);
     }
   };
 
@@ -810,7 +825,12 @@ export function CalendarManagementModule() {
                 <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">
                   {editingHolidayId ? "Edit Holiday" : "Add Holiday"}
                 </h2>
-                <button onClick={() => setModalOpen(false)} className="text-gray-400 hover:text-gray-600">
+                <button
+                  type="button"
+                  disabled={Boolean(submittingAction)}
+                  onClick={() => !submittingAction && setModalOpen(false)}
+                  className="text-gray-400 hover:text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
                   <span className="sr-only">Close</span>
                   <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path
@@ -884,24 +904,36 @@ export function CalendarManagementModule() {
                 </div>
                 <div className="flex justify-end gap-3 mt-8 pt-4 border-t dark:border-gray-800">
                   <button
-                    onClick={() => setModalOpen(false)}
-                    className="px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-medium transition-colors"
+                    type="button"
+                    disabled={Boolean(submittingAction)}
+                    onClick={() => !submittingAction && setModalOpen(false)}
+                    className="px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel
                   </button>
                   {!editingHolidayId && (
                     <button
-                      onClick={handleApplyToAll}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shadow-sm transition-colors"
+                      type="button"
+                      disabled={Boolean(submittingAction)}
+                      onClick={() => void handleApplyToAll()}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      Apply to All
+                      {submittingAction === "applyAll" && (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      )}
+                      {submittingAction === "applyAll" ? "Applying..." : "Apply to All"}
                     </button>
                   )}
                   <button
-                    onClick={handleSaveHoliday}
-                    className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 text-sm font-medium shadow-sm transition-colors"
+                    type="button"
+                    disabled={Boolean(submittingAction)}
+                    onClick={() => void handleSaveHoliday()}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 text-sm font-medium shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    Save Event
+                    {submittingAction === "save" && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
+                    {submittingAction === "save" ? "Saving..." : "Save Event"}
                   </button>
                 </div>
               </div>
