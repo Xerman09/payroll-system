@@ -20,6 +20,13 @@ function isBitTrue(v: unknown): boolean {
   return false;
 }
 
+function addOneDayYmd(ymd: string): string {
+  const m = String(ymd || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return ymd;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
 function clampNonNegInt(v: unknown): number {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
@@ -69,21 +76,22 @@ export async function GET(req: NextRequest) {
     const approvalFilter = JSON.stringify({
       _and: [{ date_schedule: { _gte: from } }, { date_schedule: { _lte: to } }],
     });
+    const toNextDay = addOneDayYmd(to);
     const otFilter = JSON.stringify({
       _and: [
         { request_date: { _gte: from } },
-        { request_date: { _lte: to } },
+        { request_date: { _lt: toNextDay } },
       ],
     });
     const utFilter = JSON.stringify({
       _and: [
         { request_date: { _gte: from } },
-        { request_date: { _lte: to } },
+        { request_date: { _lt: toNextDay } },
       ],
     });
     const leaveFilter = JSON.stringify({
       _and: [
-        { leave_start: { _lte: to } },
+        { leave_start: { _lt: toNextDay } },
         { leave_end: { _gte: from } },
       ],
     });
@@ -113,13 +121,13 @@ export async function GET(req: NextRequest) {
         `/items/attendance_approval?filter=${encodeURIComponent(approvalFilter)}&limit=-1&fields=*`
       ),
       directusGet(
-        `/items/overtime_request?filter=${encodeURIComponent(otFilter)}&limit=-1&fields=overtime_id,user_id,request_date,ot_from,ot_to,duration_minutes,purpose,status`
+        `/items/overtime_request?filter=${encodeURIComponent(otFilter)}&limit=-1&fields=overtime_id,user_id,request_date,sched_timeout,ot_from,ot_to,duration_minutes,purpose,remarks,status,filed_at,approved_at`
       ).catch(() => []),
       directusGet(
-        `/items/undertime_request?filter=${encodeURIComponent(utFilter)}&limit=-1&fields=undertime_id,user_id,request_date,sched_timeout,actual_timeout,duration_minutes,reason,status`
+        `/items/undertime_request?filter=${encodeURIComponent(utFilter)}&limit=-1&fields=undertime_id,user_id,request_date,sched_timeout,actual_timeout,duration_minutes,reason,remarks,status,filed_at,approved_at`
       ).catch(() => []),
       directusGet(
-        `/items/leave_request?filter=${encodeURIComponent(leaveFilter)}&limit=-1&fields=leave_id,user_id,leave_type,leave_start,leave_end,total_days,reason,status,is_paid`
+        `/items/leave_request?filter=${encodeURIComponent(leaveFilter)}&limit=-1&fields=leave_id,user_id,leave_type,leave_start,leave_end,total_days,reason,remarks,status,is_paid,filed_at,approved_at`
       ).catch(() => []),
       directusGet(
         `/items/general_setting?filter[setting_key][_eq]=payroll_no_time_out_undertime_amount&limit=1&fields=setting_value`

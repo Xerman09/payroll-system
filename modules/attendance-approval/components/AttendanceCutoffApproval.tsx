@@ -12,6 +12,7 @@ import {
   EyeOff,
   Hourglass,
   Inbox,
+  Info,
   LayoutGrid,
   Loader2,
   RefreshCw,
@@ -25,6 +26,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -103,11 +111,15 @@ type OvertimeItem = {
   overtime_id: number;
   user_id: number;
   request_date: string;
+  sched_timeout?: string | null;
   ot_from?: string | null;
   ot_to?: string | null;
   duration_minutes: number;
   purpose?: string | null;
+  remarks?: string | null;
   status: string;
+  filed_at?: string | null;
+  approved_at?: string | null;
 };
 
 type UndertimeItem = {
@@ -118,7 +130,10 @@ type UndertimeItem = {
   actual_timeout?: string | null;
   duration_minutes: number;
   reason?: string | null;
+  remarks?: string | null;
   status: string;
+  filed_at?: string | null;
+  approved_at?: string | null;
 };
 
 type LeaveItem = {
@@ -129,9 +144,31 @@ type LeaveItem = {
   leave_end: string;
   total_days?: string | number | null;
   reason?: string | null;
+  remarks?: string | null;
   status: string;
   is_paid?: number | boolean | null;
+  filed_at?: string | null;
+  approved_at?: string | null;
 };
+
+type RequestDetailModalState =
+  | { kind: "ot"; item: OvertimeItem; employeeName: string }
+  | { kind: "ut"; item: UndertimeItem; employeeName: string }
+  | { kind: "leave"; item: LeaveItem; employeeName: string }
+  | null;
+
+function formatDateTimeDisplay(iso?: string | null): string {
+  if (!iso) return "—";
+  try {
+    const p = parseISO(String(iso));
+    if (isValid(p)) return format(p, "MMM dd, yyyy • hh:mm a");
+    const fallback = new Date(String(iso));
+    if (isValid(fallback)) return format(fallback, "MMM dd, yyyy • hh:mm a");
+    return String(iso);
+  } catch {
+    return String(iso);
+  }
+}
 
 function formatStatusLabel(status?: string | null): string {
   const s = String(status || "pending").trim().toLowerCase();
@@ -402,6 +439,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
   const [dayEdits, setDayEdits] = useState<Record<string, DayEditValues>>({});
   const [savingDate, setSavingDate] = useState<string | null>(null);
   const [bulkSaving, setBulkSaving] = useState<boolean>(false);
+  const [requestDetail, setRequestDetail] = useState<RequestDetailModalState>(null);
 
   const { from: rangeFrom, to: rangeTo } = useMemo(
     () => computeCutoffRange(cutoff, monthPick),
@@ -1352,75 +1390,81 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                               )}
 
                               {row.otReqs.map((ot) => (
-                                <Badge
+                                <button
                                   key={`ot-${ot.overtime_id}`}
-                                  variant="outline"
+                                  type="button"
+                                  onClick={() =>
+                                    setRequestDetail({
+                                      kind: "ot",
+                                      item: ot,
+                                      employeeName: selectedEmployee.employee_name,
+                                    })
+                                  }
                                   className={cn(
-                                    "text-[10px] gap-1 font-medium",
+                                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer transition-all hover:opacity-85 active:scale-95",
                                     getRequestBadgeClass("ot", ot.status)
                                   )}
-                                  title={[
-                                    `Overtime (${formatStatusLabel(ot.status)})`,
-                                    ot.ot_from || ot.ot_to
-                                      ? `${formatTime12h(ot.ot_from)} – ${formatTime12h(ot.ot_to)}`
-                                      : null,
-                                    ot.duration_minutes ? `${ot.duration_minutes} mins` : null,
-                                    ot.purpose ? `Purpose: ${ot.purpose}` : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" • ")}
+                                  title="Click to view Overtime request details"
                                 >
                                   <Timer className="h-3 w-3" />
-                                  OT: {formatStatusLabel(ot.status)}
-                                  {ot.duration_minutes ? ` (${ot.duration_minutes}m)` : ""}
-                                </Badge>
+                                  <span>
+                                    OT: {formatStatusLabel(ot.status)}
+                                    {ot.duration_minutes ? ` (${ot.duration_minutes}m)` : ""}
+                                  </span>
+                                  <Info className="h-2.5 w-2.5 opacity-70" />
+                                </button>
                               ))}
 
                               {row.utReqs.map((ut) => (
-                                <Badge
+                                <button
                                   key={`ut-${ut.undertime_id}`}
-                                  variant="outline"
+                                  type="button"
+                                  onClick={() =>
+                                    setRequestDetail({
+                                      kind: "ut",
+                                      item: ut,
+                                      employeeName: selectedEmployee.employee_name,
+                                    })
+                                  }
                                   className={cn(
-                                    "text-[10px] gap-1 font-medium",
+                                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer transition-all hover:opacity-85 active:scale-95",
                                     getRequestBadgeClass("ut", ut.status)
                                   )}
-                                  title={[
-                                    `Undertime (${formatStatusLabel(ut.status)})`,
-                                    ut.actual_timeout
-                                      ? `Actual Out: ${formatTime12h(ut.actual_timeout)}`
-                                      : null,
-                                    ut.duration_minutes ? `${ut.duration_minutes} mins` : null,
-                                    ut.reason ? `Reason: ${ut.reason}` : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" • ")}
+                                  title="Click to view Undertime request details"
                                 >
                                   <Hourglass className="h-3 w-3" />
-                                  UT: {formatStatusLabel(ut.status)}
-                                  {ut.duration_minutes ? ` (${ut.duration_minutes}m)` : ""}
-                                </Badge>
+                                  <span>
+                                    UT: {formatStatusLabel(ut.status)}
+                                    {ut.duration_minutes ? ` (${ut.duration_minutes}m)` : ""}
+                                  </span>
+                                  <Info className="h-2.5 w-2.5 opacity-70" />
+                                </button>
                               ))}
 
                               {row.leaveReqs.map((lv) => (
-                                <Badge
+                                <button
                                   key={`lv-${lv.leave_id}`}
-                                  variant="outline"
+                                  type="button"
+                                  onClick={() =>
+                                    setRequestDetail({
+                                      kind: "leave",
+                                      item: lv,
+                                      employeeName: selectedEmployee.employee_name,
+                                    })
+                                  }
                                   className={cn(
-                                    "text-[10px] gap-1 font-medium capitalize",
+                                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize cursor-pointer transition-all hover:opacity-85 active:scale-95",
                                     getRequestBadgeClass("leave", lv.status)
                                   )}
-                                  title={[
-                                    `${lv.leave_type || "Leave"} (${formatStatusLabel(lv.status)})`,
-                                    `${formatDisplayDate(lv.leave_start)} – ${formatDisplayDate(lv.leave_end)}`,
-                                    lv.reason ? `Reason: ${lv.reason}` : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" • ")}
+                                  title="Click to view Leave request details"
                                 >
                                   <CalendarDays className="h-3 w-3" />
-                                  {lv.leave_type ? `${lv.leave_type} Leave` : "Leave"}:{" "}
-                                  {formatStatusLabel(lv.status)}
-                                </Badge>
+                                  <span>
+                                    {lv.leave_type ? `${lv.leave_type} Leave` : "Leave"}:{" "}
+                                    {formatStatusLabel(lv.status)}
+                                  </span>
+                                  <Info className="h-2.5 w-2.5 opacity-70" />
+                                </button>
                               ))}
                             </div>
 
@@ -1446,76 +1490,6 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                               </div>
                             )}
                           </div>
-
-                          {row.hasRequests && (
-                            <div className="space-y-1.5">
-                              {row.otReqs.map((ot) => (
-                                <div
-                                  key={`ot-info-${ot.overtime_id}`}
-                                  className="rounded-md border border-purple-500/20 bg-purple-500/5 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 text-purple-900 dark:text-purple-200"
-                                >
-                                  <span className="font-semibold inline-flex items-center gap-1">
-                                    <Timer className="h-3 w-3" />
-                                    Overtime ({formatStatusLabel(ot.status)}):
-                                  </span>
-                                  {(ot.ot_from || ot.ot_to) && (
-                                    <span className="font-mono">
-                                      {formatTime12h(ot.ot_from)} – {formatTime12h(ot.ot_to)}
-                                    </span>
-                                  )}
-                                  {ot.duration_minutes > 0 && (
-                                    <span className="font-mono font-medium">({ot.duration_minutes} mins)</span>
-                                  )}
-                                  {ot.purpose && (
-                                    <span className="text-muted-foreground truncate">• {ot.purpose}</span>
-                                  )}
-                                </div>
-                              ))}
-                              {row.utReqs.map((ut) => (
-                                <div
-                                  key={`ut-info-${ut.undertime_id}`}
-                                  className="rounded-md border border-orange-500/20 bg-orange-500/5 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 text-orange-900 dark:text-orange-200"
-                                >
-                                  <span className="font-semibold inline-flex items-center gap-1">
-                                    <Hourglass className="h-3 w-3" />
-                                    Undertime ({formatStatusLabel(ut.status)}):
-                                  </span>
-                                  {ut.actual_timeout && (
-                                    <span className="font-mono">
-                                      Out: {formatTime12h(ut.actual_timeout)}
-                                      {ut.sched_timeout ? ` (Sched: ${formatTime12h(ut.sched_timeout)})` : ""}
-                                    </span>
-                                  )}
-                                  {ut.duration_minutes > 0 && (
-                                    <span className="font-mono font-medium">({ut.duration_minutes} mins)</span>
-                                  )}
-                                  {ut.reason && (
-                                    <span className="text-muted-foreground truncate">• {ut.reason}</span>
-                                  )}
-                                </div>
-                              ))}
-                              {row.leaveReqs.map((lv) => (
-                                <div
-                                  key={`lv-info-${lv.leave_id}`}
-                                  className="rounded-md border border-blue-500/20 bg-blue-500/5 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 text-blue-900 dark:text-blue-200"
-                                >
-                                  <span className="font-semibold inline-flex items-center gap-1 capitalize">
-                                    <CalendarDays className="h-3 w-3" />
-                                    {lv.leave_type || "Leave"} Leave ({formatStatusLabel(lv.status)}):
-                                  </span>
-                                  <span>
-                                    {formatDisplayDate(lv.leave_start)} – {formatDisplayDate(lv.leave_end)}
-                                  </span>
-                                  {lv.total_days != null && (
-                                    <span className="font-mono font-medium">({lv.total_days}d)</span>
-                                  )}
-                                  {lv.reason && (
-                                    <span className="text-muted-foreground truncate">• {lv.reason}</span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
 
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             <div className="space-y-1">
@@ -1654,6 +1628,258 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
           </div>
         </div>
       )}
+
+      {/* Request Information Modal (OT / UT / Leave) */}
+      <Dialog
+        open={Boolean(requestDetail)}
+        onOpenChange={(open) => {
+          if (!open) setRequestDetail(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          {requestDetail?.kind === "ot" && (
+            <>
+              <DialogHeader>
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-300">
+                    <Timer className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-base">Overtime Request Details</DialogTitle>
+                    <DialogDescription className="text-xs">
+                      {requestDetail.employeeName} •{" "}
+                      {formatDisplayDate(String(requestDetail.item.request_date || "").split("T")[0])}
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+              <div className="space-y-3 text-sm pt-1">
+                <div className="flex items-center justify-between border-b pb-2">
+                  <span className="text-muted-foreground text-xs">Status</span>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-xs font-semibold",
+                      getRequestBadgeClass("ot", requestDetail.item.status)
+                    )}
+                  >
+                    {formatStatusLabel(requestDetail.item.status)}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-muted-foreground block">OT Time Window</span>
+                    <span className="font-mono font-semibold">
+                      {formatTime12h(requestDetail.item.ot_from)} –{" "}
+                      {formatTime12h(requestDetail.item.ot_to)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Duration</span>
+                    <span className="font-mono font-semibold">
+                      {requestDetail.item.duration_minutes || 0} mins (
+                      {fmtMinutesToHHMM(requestDetail.item.duration_minutes || 0)})
+                    </span>
+                  </div>
+                  {requestDetail.item.sched_timeout && (
+                    <div>
+                      <span className="text-muted-foreground block">Scheduled Out</span>
+                      <span className="font-mono font-semibold">
+                        {formatTime12h(requestDetail.item.sched_timeout)}
+                      </span>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-muted-foreground block">Filed At</span>
+                    <span>{formatDateTimeDisplay(requestDetail.item.filed_at)}</span>
+                  </div>
+                  {requestDetail.item.approved_at && (
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground block">Reviewed At</span>
+                      <span>{formatDateTimeDisplay(requestDetail.item.approved_at)}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+                  <span className="text-muted-foreground font-medium block">Purpose</span>
+                  <p className="text-foreground whitespace-pre-wrap">
+                    {requestDetail.item.purpose || "No purpose provided."}
+                  </p>
+                </div>
+                {requestDetail.item.remarks && (
+                  <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+                    <span className="text-muted-foreground font-medium block">Approver Remarks</span>
+                    <p className="text-foreground whitespace-pre-wrap">
+                      {requestDetail.item.remarks}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {requestDetail?.kind === "ut" && (
+            <>
+              <DialogHeader>
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-300">
+                    <Hourglass className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-base">Undertime Request Details</DialogTitle>
+                    <DialogDescription className="text-xs">
+                      {requestDetail.employeeName} •{" "}
+                      {formatDisplayDate(String(requestDetail.item.request_date || "").split("T")[0])}
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+              <div className="space-y-3 text-sm pt-1">
+                <div className="flex items-center justify-between border-b pb-2">
+                  <span className="text-muted-foreground text-xs">Status</span>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-xs font-semibold",
+                      getRequestBadgeClass("ut", requestDetail.item.status)
+                    )}
+                  >
+                    {formatStatusLabel(requestDetail.item.status)}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-muted-foreground block">Scheduled Timeout</span>
+                    <span className="font-mono font-semibold">
+                      {formatTime12h(requestDetail.item.sched_timeout)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Actual Timeout</span>
+                    <span className="font-mono font-semibold">
+                      {formatTime12h(requestDetail.item.actual_timeout)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Duration</span>
+                    <span className="font-mono font-semibold">
+                      {requestDetail.item.duration_minutes || 0} mins (
+                      {fmtMinutesToHHMM(requestDetail.item.duration_minutes || 0)})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Filed At</span>
+                    <span>{formatDateTimeDisplay(requestDetail.item.filed_at)}</span>
+                  </div>
+                  {requestDetail.item.approved_at && (
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground block">Reviewed At</span>
+                      <span>{formatDateTimeDisplay(requestDetail.item.approved_at)}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+                  <span className="text-muted-foreground font-medium block">Reason</span>
+                  <p className="text-foreground whitespace-pre-wrap">
+                    {requestDetail.item.reason || "No reason provided."}
+                  </p>
+                </div>
+                {requestDetail.item.remarks && (
+                  <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+                    <span className="text-muted-foreground font-medium block">Approver Remarks</span>
+                    <p className="text-foreground whitespace-pre-wrap">
+                      {requestDetail.item.remarks}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {requestDetail?.kind === "leave" && (
+            <>
+              <DialogHeader>
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-300">
+                    <CalendarDays className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-base capitalize">
+                      {requestDetail.item.leave_type || "Leave"} Leave Request Details
+                    </DialogTitle>
+                    <DialogDescription className="text-xs">
+                      {requestDetail.employeeName}
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+              <div className="space-y-3 text-sm pt-1">
+                <div className="flex items-center justify-between border-b pb-2">
+                  <span className="text-muted-foreground text-xs">Status</span>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-xs font-semibold",
+                      getRequestBadgeClass("leave", requestDetail.item.status)
+                    )}
+                  >
+                    {formatStatusLabel(requestDetail.item.status)}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-muted-foreground block">Leave Period</span>
+                    <span className="font-medium">
+                      {formatDisplayDate(String(requestDetail.item.leave_start || "").split("T")[0])} –{" "}
+                      {formatDisplayDate(String(requestDetail.item.leave_end || "").split("T")[0])}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Total Days</span>
+                    <span className="font-mono font-semibold">
+                      {requestDetail.item.total_days ?? "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Pay Status</span>
+                    <span className="font-medium">
+                      {requestDetail.item.is_paid === 1 || requestDetail.item.is_paid === true
+                        ? "Paid"
+                        : requestDetail.item.is_paid === 0 || requestDetail.item.is_paid === false
+                          ? "Unpaid"
+                          : "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Filed At</span>
+                    <span>{formatDateTimeDisplay(requestDetail.item.filed_at)}</span>
+                  </div>
+                  {requestDetail.item.approved_at && (
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground block">Reviewed At</span>
+                      <span>{formatDateTimeDisplay(requestDetail.item.approved_at)}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+                  <span className="text-muted-foreground font-medium block">Reason</span>
+                  <p className="text-foreground whitespace-pre-wrap">
+                    {requestDetail.item.reason || "No reason provided."}
+                  </p>
+                </div>
+                {requestDetail.item.remarks && (
+                  <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+                    <span className="text-muted-foreground font-medium block">Approver Remarks</span>
+                    <p className="text-foreground whitespace-pre-wrap">
+                      {requestDetail.item.remarks}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
