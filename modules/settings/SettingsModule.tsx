@@ -13,6 +13,7 @@ import { useSidebar } from "@/providers/SidebarProvider";
 import { HueWheel } from "./components/HueWheel";
 import { PayrollGeneralSettingsPanel } from "./components/PayrollGeneralSettingsPanel";
 import { MinimumWageSettingsCard } from "./components/MinimumWageSettingsCard";
+import { ChangePasswordCard } from "./components/ChangePasswordCard";
 import { 
   Keyboard, 
   Palette, 
@@ -28,7 +29,8 @@ import {
   Sparkles,
   UserCheck,
   ChevronsUpDown,
-  Percent
+  Percent,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -79,7 +81,7 @@ export function SettingsModule({
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => {
     const tabParam = searchParams?.get("tab");
-    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow", "payroll-settings"].includes(tabParam)) {
+    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow", "payroll-settings", "security"].includes(tabParam)) {
       return tabParam;
     }
     return defaultTab;
@@ -162,7 +164,7 @@ export function SettingsModule({
   // Sync with URL tab param
   useEffect(() => {
     const tabParam = searchParams?.get("tab");
-    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow", "payroll-settings"].includes(tabParam)) {
+    if (tabParam && ["general", "shortcuts", "navigation", "payroll-workflow", "payroll-settings", "security"].includes(tabParam)) {
       if (tabParam !== activeTab) {
          
         setActiveTab(tabParam);
@@ -192,7 +194,7 @@ export function SettingsModule({
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 mb-8 h-auto sm:h-12 bg-gray-100 dark:bg-gray-800 p-1.5 rounded-xl gap-1">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-6 mb-8 h-auto sm:h-12 bg-gray-100 dark:bg-gray-800 p-1.5 rounded-xl gap-1">
           <TabsTrigger value="general" className="rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700">
             <Palette className="h-4 w-4 mr-2" /> Appearance
           </TabsTrigger>
@@ -207,6 +209,9 @@ export function SettingsModule({
           </TabsTrigger>
           <TabsTrigger value="payroll-settings" className="rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700">
             <Percent className="h-4 w-4 mr-2" /> Payroll Settings
+          </TabsTrigger>
+          <TabsTrigger value="security" className="rounded-lg data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700">
+            <Lock className="h-4 w-4 mr-2" /> Password
           </TabsTrigger>
         </TabsList>
 
@@ -637,6 +642,11 @@ export function SettingsModule({
         <TabsContent value="payroll-settings" className="outline-none space-y-6">
           <MinimumWageSettingsCard />
           <PayrollGeneralSettingsPanel />
+        </TabsContent>
+
+        {/* Password / Security Tab */}
+        <TabsContent value="security" className="outline-none space-y-6">
+          <ChangePasswordCard />
         </TabsContent>
       </Tabs>
     </div>
