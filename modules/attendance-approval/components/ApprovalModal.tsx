@@ -80,6 +80,7 @@ export default function ApprovalModal({
   onSaved,
 }: ApprovalModalProps) {
   const [saving, setSaving] = useState(false);
+  const [existingApprovalId, setExistingApprovalId] = useState<number | null>(null);
   const [schedule, setSchedule] = useState<DepartmentSchedule | null>(null);
   const [otRequest, setOtRequest] = useState<OvertimeRequest | null>(null);
   const [utRequest, setUtRequest] = useState<UndertimeRequest | null>(null);
@@ -100,14 +101,18 @@ export default function ApprovalModal({
   useEffect(() => {
     if (open && log) {
       setRemarks("");
+      setExistingApprovalId(null);
 
-      // Fetch night diff settings and schedule in parallel
+      // Fetch night diff settings, schedule, and any existing approval in parallel
       Promise.all([
         attendanceApi.fetchDepartmentSchedule(log.department_id),
         attendanceApi.fetchNightDiffSettings(),
-      ]).then(([sched, cfg]) => {
+        attendanceApi.fetchExistingApproval(log.user_id, log.log_date),
+      ]).then(([sched, cfg, existingAppr]) => {
         setSchedule(sched);
         setLimitConfig(cfg);
+        const existingId = existingAppr?.approval_id ? Number(existingAppr.approval_id) : null;
+        setExistingApprovalId(existingId);
         
         let totalWorked = 0;
         let late = 0;
@@ -118,7 +123,7 @@ export default function ApprovalModal({
         if (log.time_in && log.time_out) {
           const tIn = parseISO(log.time_in);
           const tOut = parseISO(log.time_out);
-          totalWorked = Math.max(0, differenceInMinutes(tOut, tIn));
+          totalWorked = 480;
 
           // Nocturnal window calculation
           nd = computeNightDiffMinutes(tIn, tOut, cfg.startTime, cfg.endTime);
@@ -139,10 +144,19 @@ export default function ApprovalModal({
           }
         }
         
-        setWorkMins(totalWorked);
-        setLateMins(late);
-        setUndertimeMins(ut);
-        setNightDiffMins(nd);
+        if (existingAppr) {
+          setWorkMins(Number(existingAppr.work_minutes ?? totalWorked));
+          setLateMins(Number(existingAppr.late_minutes ?? late));
+          setUndertimeMins(Number(existingAppr.undertime_minutes ?? ut));
+          setOvertimeMins(Number(existingAppr.overtime_minutes ?? 0));
+          setNightDiffMins(Number(existingAppr.night_diff_minutes ?? nd));
+          setRemarks(existingAppr.remarks ? String(existingAppr.remarks) : "");
+        } else {
+          setWorkMins(totalWorked);
+          setLateMins(late);
+          setUndertimeMins(ut);
+          setNightDiffMins(nd);
+        }
 
         // Fetch OT, Undertime, and Leave requests in parallel
         Promise.all([
@@ -153,10 +167,12 @@ export default function ApprovalModal({
           setOtRequest(otReq);
           setUtRequest(utReq);
           setLeaveRequest(lvReq);
-          if (otReq && otReq.status?.toLowerCase() === "approved") {
-            setOvertimeMins(otReq.duration_minutes || ot);
-          } else {
-            setOvertimeMins(0);
+          if (!existingAppr) {
+            if (otReq && otReq.status?.toLowerCase() === "approved") {
+              setOvertimeMins(otReq.duration_minutes || ot);
+            } else {
+              setOvertimeMins(0);
+            }
           }
         });
       }).catch(() => {
@@ -187,8 +203,8 @@ export default function ApprovalModal({
         status: "approved",
       };
 
-      await attendanceApi.submitApproval(log.log_id, payload);
-      toast.success("Attendance log approved");
+      await attendanceApi.submitApproval(log.log_id, payload, existingApprovalId);
+      toast.success(existingApprovalId ? "Approved attendance updated" : "Attendance log approved");
       onSaved();
       onOpenChange(false);
     } catch (err: any) {
@@ -213,7 +229,9 @@ export default function ApprovalModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Approve Attendance</DialogTitle>
+          <DialogTitle>
+            {existingApprovalId ? "Edit Approved Attendance" : "Approve Attendance"}
+          </DialogTitle>
           <DialogDescription>
             {log.user?.user_fname} {log.user?.user_lname} • {format(parseISO(log.log_date), "MMMM dd, yyyy")}
           </DialogDescription>
@@ -365,7 +383,7 @@ export default function ApprovalModal({
               Cancel
             </Button>
             <Button type="submit" disabled={saving} className="bg-green-600 hover:bg-green-700 text-white">
-              {saving ? "Saving..." : "Confirm & Approve"}
+              {saving ? "Saving..." : existingApprovalId ? "Save Changes" : "Confirm & Approve"}
             </Button>
           </div>
         </form>

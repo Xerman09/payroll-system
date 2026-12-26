@@ -421,8 +421,9 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
   const [deptFilter, setDeptFilter] = useState<string>("ALL");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [showInactive, setShowInactive] = useState<boolean>(false);
+  const [showApprovedOnly, setShowApprovedOnly] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"cards" | "summary">("cards");
-  const [cardFilter, setCardFilter] = useState<"all" | "attended" | "pending" | "requests">("attended");
+  const [cardFilter, setCardFilter] = useState<"all" | "attended" | "pending" | "approved" | "requests">("attended");
 
   const [loading, setLoading] = useState<boolean>(true);
   const [users, setUsers] = useState<CutoffUser[]>([]);
@@ -587,6 +588,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
         const sched = u.department_id != null ? scheduleByDept.get(u.department_id) ?? null : null;
         let daysAttended = 0;
         let pendingDays = 0;
+        let approvedDays = 0;
         let totalWork = 0;
         let totalLate = 0;
         let totalUndertime = 0;
@@ -608,6 +610,9 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
           if (hasAttendance) daysAttended += 1;
 
           if (appr) {
+            if (String(appr.status || "").toLowerCase() === "approved") {
+              approvedDays += 1;
+            }
             totalWork += clampNonNegInt(appr.work_minutes);
             totalLate += clampNonNegInt(appr.late_minutes);
             totalUndertime += clampNonNegInt(appr.undertime_minutes);
@@ -633,6 +638,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
           ...u,
           days_attended: daysAttended,
           pending_days: pendingDays,
+          approved_days: approvedDays,
           total_work_minutes: totalWork,
           total_late_minutes: totalLate,
           total_undertime_minutes: totalUndertime,
@@ -658,14 +664,22 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     noTimeOutPenalty,
   ]);
 
-  // Left-panel list: employees with pending days first, then attended
+  // Left-panel list: when Show Approved is active, filter to employees with approved days;
+  // otherwise sort pending first, then attended
   const leftEmployees = useMemo(() => {
-    return [...employeeSummaries].sort((a, b) => {
+    const base = showApprovedOnly
+      ? employeeSummaries.filter((e) => e.approved_days > 0)
+      : employeeSummaries;
+    return [...base].sort((a, b) => {
+      if (showApprovedOnly) {
+        if (b.approved_days !== a.approved_days) return b.approved_days - a.approved_days;
+        return a.employee_name.localeCompare(b.employee_name);
+      }
       if (b.pending_days !== a.pending_days) return b.pending_days - a.pending_days;
       if (b.days_attended !== a.days_attended) return b.days_attended - a.days_attended;
       return a.employee_name.localeCompare(b.employee_name);
     });
-  }, [employeeSummaries]);
+  }, [employeeSummaries, showApprovedOnly]);
 
   const pendingEmployeesCount = useMemo(
     () => employeeSummaries.filter((e) => e.pending_days > 0).length,
@@ -768,6 +782,10 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
     () => allSelectedDayRows.filter((r) => r.isPending).length,
     [allSelectedDayRows]
   );
+  const approvedDayCount = useMemo(
+    () => allSelectedDayRows.filter((r) => String(r.status || "").toLowerCase() === "approved").length,
+    [allSelectedDayRows]
+  );
   const requestsDayCount = useMemo(
     () => allSelectedDayRows.filter((r) => r.hasRequests).length,
     [allSelectedDayRows]
@@ -776,6 +794,9 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
   const visibleDayRows = useMemo(() => {
     if (cardFilter === "attended") return allSelectedDayRows.filter((r) => r.hasAttendance);
     if (cardFilter === "pending") return allSelectedDayRows.filter((r) => r.isPending);
+    if (cardFilter === "approved") {
+      return allSelectedDayRows.filter((r) => String(r.status || "").toLowerCase() === "approved");
+    }
     if (cardFilter === "requests") return allSelectedDayRows.filter((r) => r.hasRequests);
     return allSelectedDayRows;
   }, [allSelectedDayRows, cardFilter]);
@@ -997,6 +1018,26 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
               {showInactive ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
               {showInactive ? "Hide Inactive" : "Show Inactive"}
             </Button>
+
+            <Button
+              type="button"
+              variant={showApprovedOnly ? "default" : "outline"}
+              size="sm"
+              className={cn(
+                "h-9 gap-1.5",
+                showApprovedOnly && "bg-emerald-600 hover:bg-emerald-700 text-white"
+              )}
+              onClick={() => {
+                setShowApprovedOnly((prev) => {
+                  const next = !prev;
+                  setCardFilter(next ? "approved" : "attended");
+                  return next;
+                });
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {showApprovedOnly ? "Showing Approved" : "Show Approved"}
+            </Button>
           </div>
 
           {/* Sub-view switcher */}
@@ -1201,9 +1242,17 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                         <span className="font-semibold text-sm truncate min-w-0">
                           {emp.employee_name}
                         </span>
-                        {emp.pending_days > 0 ? (
+                        {showApprovedOnly ? (
+                          <Badge className="shrink-0 bg-emerald-500/15 text-emerald-700 border-emerald-500/30 text-[10px]">
+                            {emp.approved_days} approved
+                          </Badge>
+                        ) : emp.pending_days > 0 ? (
                           <Badge className="shrink-0 bg-amber-500/15 text-amber-600 border-amber-500/30 text-[10px]">
                             {emp.pending_days} pending
+                          </Badge>
+                        ) : emp.approved_days > 0 ? (
+                          <Badge className="shrink-0 bg-emerald-500/15 text-emerald-700 border-emerald-500/30 text-[10px]">
+                            {emp.approved_days} approved
                           </Badge>
                         ) : (
                           <Badge variant="secondary" className="shrink-0 text-[10px]">
@@ -1332,6 +1381,18 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                       onClick={() => setCardFilter("pending")}
                     >
                       Pending ({pendingActionCount})
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={cardFilter === "approved" ? "default" : "outline"}
+                      className={cn(
+                        "h-7 px-2.5 text-xs",
+                        cardFilter === "approved" && "bg-emerald-600 hover:bg-emerald-700 text-white"
+                      )}
+                      onClick={() => setCardFilter("approved")}
+                    >
+                      Approved ({approvedDayCount})
                     </Button>
                     <Button
                       type="button"
@@ -1615,7 +1676,7 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                               ) : (
                                 <Check className="h-3.5 w-3.5 mr-1" />
                               )}
-                              Approve
+                              {row.status === "approved" ? "Save Changes" : "Approve"}
                             </Button>
                           </div>
                         </div>

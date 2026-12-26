@@ -8,7 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
-import { ClipboardCheck, FileEdit, CalendarClock, CalendarRange } from "lucide-react";
+import { ClipboardCheck, FileEdit, CalendarClock, CalendarRange, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,6 +54,7 @@ function formatDisplayDate(dateStr?: string | null): string {
 
 export function AttendanceApprovalModule() {
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
+  const [showApproved, setShowApproved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [pendingChangeRequestCount, setPendingChangeRequestCount] = useState<number>(0);
@@ -68,20 +70,20 @@ export function AttendanceApprovalModule() {
     let cancel = false;
     setLoading(true);
 
-    attendanceApi.fetchPendingLogs()
+    attendanceApi.fetchPendingLogs(showApproved)
       .then((data) => {
         if (cancel) return;
         setLogs(data);
       })
       .catch(() => {
-        if (!cancel) toast.error("Failed to load pending attendance logs");
+        if (!cancel) toast.error("Failed to load attendance logs");
       })
       .finally(() => {
         if (!cancel) setLoading(false);
       });
 
     return () => { cancel = true; };
-  }, [refreshKey]);
+  }, [refreshKey, showApproved]);
 
   // Pre-fetch pending change request count for tab badge
   useEffect(() => {
@@ -186,12 +188,32 @@ export function AttendanceApprovalModule() {
           <TabsContent value="pending-logs" className="outline-none">
             <Card className="border-gray-200 dark:border-gray-800 shadow-sm bg-white/50 dark:bg-gray-900/50 backdrop-blur-xl">
               <CardHeader className="pb-4">
-                <CardTitle className="text-lg font-medium">
-                  Pending Logs
-                </CardTitle>
-                <CardDescription>
-                  Daily employee attendance logs awaiting verification and approval.
-                </CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <CardTitle className="text-lg font-medium">
+                      {showApproved ? "Pending & Approved Logs" : "Pending Logs"}
+                    </CardTitle>
+                    <CardDescription>
+                      {showApproved
+                        ? "Showing both pending and already-approved logs. Click Edit on any approved log to correct its computation."
+                        : "Daily employee attendance logs awaiting verification and approval."}
+                    </CardDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    variant={showApproved ? "default" : "outline"}
+                    size="sm"
+                    className={
+                      showApproved
+                        ? "gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : "gap-1.5"
+                    }
+                    onClick={() => setShowApproved((v) => !v)}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {showApproved ? "Showing Approved" : "Show Approved"}
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 <PendingLogsTable
