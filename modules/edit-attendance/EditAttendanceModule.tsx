@@ -115,6 +115,7 @@ type TimeFields = {
   break_start: string;
   break_end: string;
   time_out: string;
+  time_out_next_day: boolean;
 };
 
 const EMPTY_TIMES: TimeFields = {
@@ -124,7 +125,28 @@ const EMPTY_TIMES: TimeFields = {
   break_start: "",
   break_end: "",
   time_out: "",
+  time_out_next_day: false,
 };
+
+function isNextDayDateTime(logDate: string, src: string | null | undefined): boolean {
+  if (!src || !logDate) return false;
+  const s = String(src).trim();
+  const baseDate = String(logDate).split("T")[0];
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[T\s]/);
+  if (!m) return false;
+  return m[1] > baseDate;
+}
+
+function buildLocalDateTime(
+  logDate: string,
+  hhmm: string,
+  nextDay = false
+): string | null {
+  if (!hhmm) return null;
+  const base = parseISO(logDate);
+  const datePart = nextDay && isValid(base) ? format(addDays(base, 1), "yyyy-MM-dd") : logDate;
+  return `${datePart}T${hhmm}:00`;
+}
 
 function normalizeToHHMM(src: string | null | undefined): string {
   if (!src) return "";
@@ -153,11 +175,17 @@ function ClearableTimeInput({
   onChange,
   ariaLabel,
   className,
+  showNextDayToggle,
+  isNextDay,
+  onToggleNextDay,
 }: {
   value: string;
   onChange: (next: string) => void;
   ariaLabel?: string;
   className?: string;
+  showNextDayToggle?: boolean;
+  isNextDay?: boolean;
+  onToggleNextDay?: () => void;
 }) {
   return (
     <div className={cn("flex items-center gap-1", className)}>
@@ -168,6 +196,29 @@ function ClearableTimeInput({
         onChange={(e) => onChange(e.target.value)}
         className="h-8 font-mono text-xs flex-1 min-w-[104px]"
       />
+      {showNextDayToggle && onToggleNextDay && (
+        <Button
+          type="button"
+          variant={isNextDay ? "default" : "outline"}
+          size="sm"
+          disabled={!value}
+          className={cn(
+            "h-7 px-1.5 text-[10px] font-mono shrink-0",
+            isNextDay
+              ? "bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+          onClick={onToggleNextDay}
+          title={
+            isNextDay
+              ? "Time Out is set to Next Day (+1 day). Click to switch back to same day."
+              : "Set Time Out to Next Day (+1 day) for overnight shifts"
+          }
+          aria-pressed={Boolean(isNextDay)}
+        >
+          +1d
+        </Button>
+      )}
       {value && (
         <Button
           type="button"
@@ -232,7 +283,8 @@ function areTimesEqual(a: TimeFields, b: TimeFields): boolean {
     a.lunch_end === b.lunch_end &&
     a.break_start === b.break_start &&
     a.break_end === b.break_end &&
-    a.time_out === b.time_out
+    a.time_out === b.time_out &&
+    a.time_out_next_day === b.time_out_next_day
   );
 }
 
@@ -354,6 +406,7 @@ export function EditAttendanceModule() {
               break_start: normalizeToHHMM(existing.break_start),
               break_end: normalizeToHHMM(existing.break_end),
               time_out: normalizeToHHMM(existing.time_out),
+              time_out_next_day: isNextDayDateTime(ymd, existing.time_out),
             }
           : { ...EMPTY_TIMES };
       }
@@ -422,6 +475,7 @@ export function EditAttendanceModule() {
             break_start: normalizeToHHMM(existing.break_start),
             break_end: normalizeToHHMM(existing.break_end),
             time_out: normalizeToHHMM(existing.time_out),
+            time_out_next_day: isNextDayDateTime(ymd, existing.time_out),
           }
         : { ...EMPTY_TIMES };
 
@@ -444,14 +498,35 @@ export function EditAttendanceModule() {
     });
   }, [employeeDayRows, empEditMap]);
 
-  const updateEmpTime = (dateKey: string, field: keyof TimeFields, value: string) => {
-    setEmpEditMap((prev) => ({
-      ...prev,
-      [dateKey]: {
-        ...(prev[dateKey] ?? EMPTY_TIMES),
-        [field]: value,
-      },
-    }));
+  const updateEmpTime = (
+    dateKey: string,
+    field: Exclude<keyof TimeFields, "time_out_next_day">,
+    value: string
+  ) => {
+    setEmpEditMap((prev) => {
+      const cur = prev[dateKey] ?? EMPTY_TIMES;
+      return {
+        ...prev,
+        [dateKey]: {
+          ...cur,
+          [field]: value,
+          ...(field === "time_out" && !value ? { time_out_next_day: false } : {}),
+        },
+      };
+    });
+  };
+
+  const toggleEmpNextDay = (dateKey: string) => {
+    setEmpEditMap((prev) => {
+      const cur = prev[dateKey] ?? EMPTY_TIMES;
+      return {
+        ...prev,
+        [dateKey]: {
+          ...cur,
+          time_out_next_day: !cur.time_out_next_day,
+        },
+      };
+    });
   };
 
   const resetEmpRow = (dateKey: string, initial: TimeFields) => {
@@ -517,7 +592,9 @@ export function EditAttendanceModule() {
         lunch_end: createTimes.lunch_end || null,
         break_start: createTimes.break_start || null,
         break_end: createTimes.break_end || null,
-        time_out: createTimes.time_out || null,
+        time_out:
+          savedResult?.time_out ??
+          buildLocalDateTime(createDateValue, createTimes.time_out, createTimes.time_out_next_day),
         approve_status: existing?.approve_status ?? "pending",
       };
       setEmpLogs((prev) => {
@@ -591,7 +668,9 @@ export function EditAttendanceModule() {
         lunch_end: cur.lunch_end || null,
         break_start: cur.break_start || null,
         break_end: cur.break_end || null,
-        time_out: cur.time_out || null,
+        time_out:
+          savedResult?.time_out ??
+          buildLocalDateTime(row.log_date, cur.time_out, cur.time_out_next_day),
         approve_status: row.approve_status ?? "pending",
       };
       setEmpLogs((prev) => {
@@ -667,7 +746,7 @@ export function EditAttendanceModule() {
             lunch_end: item.lunch_end || null,
             break_start: item.break_start || null,
             break_end: item.break_end || null,
-            time_out: item.time_out || null,
+            time_out: buildLocalDateTime(item.log_date, item.time_out, item.time_out_next_day),
           });
         }
         return Array.from(byDate.values());
@@ -686,7 +765,7 @@ export function EditAttendanceModule() {
   // ==================== BY-DATE (DAILY) TAB ====================
 
   const syncDailyEditMap = useCallback(
-    (userList: EmployeeMeta[], logs: AttendanceLogRaw[]) => {
+    (userList: EmployeeMeta[], logs: AttendanceLogRaw[], dateStr: string) => {
       const byUser = new Map<number, AttendanceLogRaw>();
       for (const log of logs) {
         byUser.set(Number(log.user_id), log);
@@ -702,6 +781,7 @@ export function EditAttendanceModule() {
               break_start: normalizeToHHMM(existing.break_start),
               break_end: normalizeToHHMM(existing.break_end),
               time_out: normalizeToHHMM(existing.time_out),
+              time_out_next_day: isNextDayDateTime(dateStr, existing.time_out),
             }
           : { ...EMPTY_TIMES };
       }
@@ -724,7 +804,7 @@ export function EditAttendanceModule() {
       }
       const fetched: AttendanceLogRaw[] = Array.isArray(json?.data) ? json.data : [];
       setDailyLogs(fetched);
-      syncDailyEditMap(users, fetched);
+      syncDailyEditMap(users, fetched, dailyDate);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load daily logs";
       toast.error(msg);
@@ -770,6 +850,7 @@ export function EditAttendanceModule() {
               break_start: normalizeToHHMM(existing.break_start),
               break_end: normalizeToHHMM(existing.break_end),
               time_out: normalizeToHHMM(existing.time_out),
+              time_out_next_day: isNextDayDateTime(dailyDate, existing.time_out),
             }
           : { ...EMPTY_TIMES };
 
@@ -780,7 +861,7 @@ export function EditAttendanceModule() {
           initial,
         };
       });
-  }, [users, dailyLogs, dailyShowInactive, dailyDeptFilter, dailySearch]);
+  }, [users, dailyLogs, dailyShowInactive, dailyDeptFilter, dailySearch, dailyDate]);
 
   const dirtyDailyRows = useMemo(() => {
     return dailyCombinedRows.filter((r) => {
@@ -790,14 +871,35 @@ export function EditAttendanceModule() {
     });
   }, [dailyCombinedRows, dailyEditMap]);
 
-  const updateDailyTime = (userId: number, field: keyof TimeFields, value: string) => {
-    setDailyEditMap((prev) => ({
-      ...prev,
-      [userId]: {
-        ...(prev[userId] ?? EMPTY_TIMES),
-        [field]: value,
-      },
-    }));
+  const updateDailyTime = (
+    userId: number,
+    field: Exclude<keyof TimeFields, "time_out_next_day">,
+    value: string
+  ) => {
+    setDailyEditMap((prev) => {
+      const cur = prev[userId] ?? EMPTY_TIMES;
+      return {
+        ...prev,
+        [userId]: {
+          ...cur,
+          [field]: value,
+          ...(field === "time_out" && !value ? { time_out_next_day: false } : {}),
+        },
+      };
+    });
+  };
+
+  const toggleDailyNextDay = (userId: number) => {
+    setDailyEditMap((prev) => {
+      const cur = prev[userId] ?? EMPTY_TIMES;
+      return {
+        ...prev,
+        [userId]: {
+          ...cur,
+          time_out_next_day: !cur.time_out_next_day,
+        },
+      };
+    });
   };
 
   const resetDailyRow = (userId: number, initial: TimeFields) => {
@@ -849,7 +951,9 @@ export function EditAttendanceModule() {
         lunch_end: cur.lunch_end || null,
         break_start: cur.break_start || null,
         break_end: cur.break_end || null,
-        time_out: cur.time_out || null,
+        time_out:
+          savedResult?.time_out ??
+          buildLocalDateTime(dailyDate, cur.time_out, cur.time_out_next_day),
         approve_status: "pending",
       };
       setDailyLogs((prev) => {
@@ -925,7 +1029,7 @@ export function EditAttendanceModule() {
             lunch_end: item.lunch_end || null,
             break_start: item.break_start || null,
             break_end: item.break_end || null,
-            time_out: item.time_out || null,
+            time_out: buildLocalDateTime(dailyDate, item.time_out, item.time_out_next_day),
           });
         }
         return Array.from(byUser.values());
@@ -1266,7 +1370,7 @@ export function EditAttendanceModule() {
                           <TableHead className="w-[130px] font-semibold">Lunch End</TableHead>
                           <TableHead className="w-[130px] font-semibold">Break Start</TableHead>
                           <TableHead className="w-[130px] font-semibold">Break End</TableHead>
-                          <TableHead className="w-[130px] font-semibold">Time Out</TableHead>
+                          <TableHead className="w-[175px] font-semibold">Time Out</TableHead>
                           <TableHead className="w-[165px] text-right font-semibold">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -1353,6 +1457,9 @@ export function EditAttendanceModule() {
                                 <ClearableTimeInput
                                   value={cur.time_out}
                                   ariaLabel="Time Out"
+                                  showNextDayToggle
+                                  isNextDay={cur.time_out_next_day}
+                                  onToggleNextDay={() => toggleEmpNextDay(row.key)}
                                   onChange={(v) => updateEmpTime(row.key, "time_out", v)}
                                 />
                               </TableCell>
@@ -1568,7 +1675,7 @@ export function EditAttendanceModule() {
                           <TableHead className="w-[130px] font-semibold">Lunch End</TableHead>
                           <TableHead className="w-[130px] font-semibold">Break Start</TableHead>
                           <TableHead className="w-[130px] font-semibold">Break End</TableHead>
-                          <TableHead className="w-[130px] font-semibold">Time Out</TableHead>
+                          <TableHead className="w-[175px] font-semibold">Time Out</TableHead>
                           <TableHead className="w-[165px] text-right font-semibold">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -1647,6 +1754,9 @@ export function EditAttendanceModule() {
                                 <ClearableTimeInput
                                   value={cur.time_out}
                                   ariaLabel="Time Out"
+                                  showNextDayToggle
+                                  isNextDay={cur.time_out_next_day}
+                                  onToggleNextDay={() => toggleDailyNextDay(row.user_id)}
                                   onChange={(v) => updateDailyTime(row.user_id, "time_out", v)}
                                 />
                               </TableCell>
@@ -1747,7 +1857,21 @@ export function EditAttendanceModule() {
                   <ClearableTimeInput
                     value={createTimes.time_out}
                     ariaLabel="Time Out"
-                    onChange={(v) => setCreateTimes((p) => ({ ...p, time_out: v }))}
+                    showNextDayToggle
+                    isNextDay={createTimes.time_out_next_day}
+                    onToggleNextDay={() =>
+                      setCreateTimes((p) => ({
+                        ...p,
+                        time_out_next_day: !p.time_out_next_day,
+                      }))
+                    }
+                    onChange={(v) =>
+                      setCreateTimes((p) => ({
+                        ...p,
+                        time_out: v,
+                        ...(!v ? { time_out_next_day: false } : {}),
+                      }))
+                    }
                   />
                 </div>
                 <div className="space-y-1">

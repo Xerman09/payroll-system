@@ -24,6 +24,16 @@ function isDeletedFlag(v: unknown): boolean {
   return isTruthyFlag(v);
 }
 
+function addOneDayYmd(ymd: string): string {
+  const m = String(ymd || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return ymd;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
+  const y = d.getUTCFullYear();
+  const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const da = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${mo}-${da}`;
+}
+
 function toSaveDateTime(ymd: string, hhmm: string | null | undefined): string | null {
   if (!hhmm || !String(hhmm).trim()) return null;
   const s = String(hhmm).trim();
@@ -173,25 +183,33 @@ export async function POST(req: NextRequest) {
     }
 
     const headers = buildForwardHeaders(req, config, { contentType: "application/json" });
-    const results: Array<{ user_id: number; log_date: string; action: "created" | "updated"; log_id?: number }> = [];
+    const results: Array<{
+      user_id: number;
+      log_date: string;
+      action: "created" | "updated";
+      log_id?: number;
+      time_out?: string | null;
+    }> = [];
 
     for (const item of items) {
       const userId = Number(item.user_id);
       const departmentId = item.department_id != null ? Number(item.department_id) : null;
       const logDate = String(item.log_date || "").split("T")[0].trim();
       const logId = item.log_id != null ? Number(item.log_id) : null;
+      const timeOutNextDay = Boolean(item.time_out_next_day);
 
       if (!Number.isFinite(userId) || userId <= 0 || !logDate) {
         continue;
       }
 
+      const timeOutDate = timeOutNextDay ? addOneDayYmd(logDate) : logDate;
       const timePayload = {
         time_in: toSaveDateTime(logDate, item.time_in as string | null | undefined),
         lunch_start: toSaveDateTime(logDate, item.lunch_start as string | null | undefined),
         lunch_end: toSaveDateTime(logDate, item.lunch_end as string | null | undefined),
         break_start: toSaveDateTime(logDate, item.break_start as string | null | undefined),
         break_end: toSaveDateTime(logDate, item.break_end as string | null | undefined),
-        time_out: toSaveDateTime(logDate, item.time_out as string | null | undefined),
+        time_out: toSaveDateTime(timeOutDate, item.time_out as string | null | undefined),
       };
 
       if (logId && Number.isFinite(logId) && logId > 0) {
@@ -207,7 +225,13 @@ export async function POST(req: NextRequest) {
             json?.errors?.[0]?.message || `Failed to update attendance log #${logId} (${res.status})`
           );
         }
-        results.push({ user_id: userId, log_date: logDate, action: "updated", log_id: logId });
+        results.push({
+          user_id: userId,
+          log_date: logDate,
+          action: "updated",
+          log_id: logId,
+          time_out: timePayload.time_out,
+        });
       } else {
         if (!departmentId) {
           throw new Error(`Cannot create attendance log for employee #${userId}: missing department.`);
@@ -233,7 +257,13 @@ export async function POST(req: NextRequest) {
           );
         }
         const createdId = Number(json?.data?.log_id ?? json?.data?.id ?? 0) || undefined;
-        results.push({ user_id: userId, log_date: logDate, action: "created", log_id: createdId });
+        results.push({
+          user_id: userId,
+          log_date: logDate,
+          action: "created",
+          log_id: createdId,
+          time_out: timePayload.time_out,
+        });
       }
     }
 

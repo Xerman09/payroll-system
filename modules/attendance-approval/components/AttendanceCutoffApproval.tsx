@@ -1366,7 +1366,20 @@ export function AttendanceCutoffApproval({ onApprovedAny }: Props) {
                                 <Clock className="h-3.5 w-3.5" />
                                 <span>In: {formatTime12h(row.log.time_in)}</span>
                                 <span>•</span>
-                                <span>Out: {formatTime12h(row.log.time_out)}</span>
+                                <span className="inline-flex items-center gap-1">
+                                  Out: {formatTime12h(row.log.time_out)}
+                                  {row.log.time_out &&
+                                    String(row.log.time_out).match(/^(\d{4}-\d{2}-\d{2})[T\s]/)?.[1] &&
+                                    String(row.log.time_out).slice(0, 10) > row.date && (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[9px] px-1 py-0 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30"
+                                        title={`Next day: ${formatDisplayDate(String(row.log.time_out).slice(0, 10))}`}
+                                      >
+                                        +1d
+                                      </Badge>
+                                    )}
+                                </span>
                               </div>
                             )}
                           </div>
