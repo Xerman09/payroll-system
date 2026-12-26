@@ -66,16 +66,26 @@ async function apiFetch(baseUrl: string, path: string, options?: RequestInit) {
   }
 }
 
-export async function fetchPendingLogs(): Promise<AttendanceLog[]> {
-  const filter = JSON.stringify({
-    _or: [
-      { approve_status: { _eq: "pending" } },
-      { approve_status: { _null: true } },
-    ]
-  });
+export async function fetchPendingLogs(includeApproved = false): Promise<AttendanceLog[]> {
+  const filter = JSON.stringify(
+    includeApproved
+      ? {
+          _or: [
+            { approve_status: { _eq: "pending" } },
+            { approve_status: { _eq: "approved" } },
+            { approve_status: { _null: true } },
+          ],
+        }
+      : {
+          _or: [
+            { approve_status: { _eq: "pending" } },
+            { approve_status: { _null: true } },
+          ],
+        }
+  );
   // also fetch related user and department data
   const fields = "*,user_id.user_id,user_id.user_fname,user_id.user_lname,department_id.department_id,department_id.department_name";
-  const url = `/items/attendance_log?filter=${filter}&fields=${fields}&sort=-log_date`;
+  const url = `/items/attendance_log?filter=${filter}&fields=${fields}&sort=-log_date&limit=200`;
   
   const json = await apiFetch(BASE_API, url);
   
@@ -87,6 +97,26 @@ export async function fetchPendingLogs(): Promise<AttendanceLog[]> {
     department: row.department_id,
     department_id: row.department_id?.department_id,
   }));
+}
+
+export async function fetchExistingApproval(
+  employeeId: number,
+  dateSchedule: string
+): Promise<AttendanceApproval | null> {
+  try {
+    const cleanDate = String(dateSchedule || "").split("T")[0];
+    const filter = JSON.stringify({
+      _and: [
+        { employee_id: { _eq: employeeId } },
+        { date_schedule: { _eq: cleanDate } },
+      ],
+    });
+    const url = `/items/attendance_approval?filter=${filter}&limit=1`;
+    const json = await apiFetch(BASE_API, url);
+    return Array.isArray(json?.data) && json.data.length > 0 ? json.data[0] : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchDepartmentSchedule(deptId: number): Promise<DepartmentSchedule | null> {
@@ -171,13 +201,21 @@ export async function fetchNightDiffSettings(): Promise<{ startTime: string; end
 
 export async function submitApproval(
   logId: number, 
-  payload: Partial<AttendanceApproval>
+  payload: Partial<AttendanceApproval>,
+  existingApprovalId?: number | null
 ): Promise<void> {
-  // 1. Create the attendance_approval record
-  await apiFetch(BASE_API, "/items/attendance_approval", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  // 1. Update existing or create new attendance_approval record
+  if (existingApprovalId && Number.isFinite(existingApprovalId) && existingApprovalId > 0) {
+    await apiFetch(BASE_API, `/items/attendance_approval/${existingApprovalId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  } else {
+    await apiFetch(BASE_API, "/items/attendance_approval", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
 
   // 2. Update the attendance_log status to approved (or rejected)
   await apiFetch(BASE_API, `/items/attendance_log/${logId}`, {

@@ -9,8 +9,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckCircle, XCircle } from "lucide-react";
+import { CheckCircle, Pencil, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 import type { AttendanceLog } from "../types";
 
@@ -56,6 +57,7 @@ export default function PendingLogsTable({
             <TableHead>Time In</TableHead>
             <TableHead>Time Out</TableHead>
             <TableHead>System Status</TableHead>
+            <TableHead>Approval</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -70,13 +72,14 @@ export default function PendingLogsTable({
                 <TableCell><Skeleton className="h-4 w-16" /></TableCell>
                 <TableCell><Skeleton className="h-4 w-16" /></TableCell>
                 <TableCell><Skeleton className="h-4 w-20" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-16" /></TableCell>
                 <TableCell><Skeleton className="h-8 w-24 ml-auto" /></TableCell>
               </TableRow>
             ))
           ) : logs.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={8} className="text-center py-12 text-gray-500">
-                No pending attendance logs found.
+              <TableCell colSpan={9} className="text-center py-12 text-gray-500">
+                No attendance logs found.
               </TableCell>
             </TableRow>
           ) : (
@@ -87,6 +90,7 @@ export default function PendingLogsTable({
               const deptName = log.department 
                 ? log.department.department_name 
                 : `Dept ID: ${log.department_id}`;
+              const isApproved = String(log.approve_status || "").toLowerCase() === "approved";
 
               return (
                 <TableRow key={log.log_id}>
@@ -113,17 +117,40 @@ export default function PendingLogsTable({
                       {log.status || "Unknown"}
                     </span>
                   </TableCell>
+                  <TableCell>
+                    {isApproved ? (
+                      <Badge className="bg-emerald-500/15 text-emerald-700 border-emerald-500/30 text-[11px]">
+                        Approved
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-amber-500/15 text-amber-700 border-amber-500/30 text-[11px]">
+                        Pending
+                      </Badge>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-green-600 hover:text-green-700 hover:bg-green-50"
-                        onClick={() => onApproveClick(log)}
-                      >
-                        <CheckCircle className="mr-1 h-4 w-4" />
-                        Review & Approve
-                      </Button>
+                      {isApproved ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-primary hover:bg-primary/10"
+                          onClick={() => onApproveClick(log)}
+                        >
+                          <Pencil className="mr-1 h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                          onClick={() => onApproveClick(log)}
+                        >
+                          <CheckCircle className="mr-1 h-4 w-4" />
+                          Review & Approve
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
                         size="sm"
