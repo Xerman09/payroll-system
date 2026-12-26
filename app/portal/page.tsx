@@ -205,13 +205,10 @@ export default function EnterprisePortal() {
                 />
 
                 {/* Icon Stack */}
-                <div className="mb-auto relative z-10 flex items-center justify-between w-full">
+                <div className="mb-auto relative z-10">
                   <div className="w-16 h-16 rounded-2xl flex items-center justify-center border border-cyan-400/30 glass-dark shadow-2xl text-cyan-400">
                     <Layers className="w-8 h-8" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-cyan-400/15 text-cyan-300 border border-cyan-400/25">
-                    15 Modules
-                  </span>
                 </div>
 
                 {/* Meta */}
