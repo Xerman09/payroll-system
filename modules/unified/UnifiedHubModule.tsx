@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { getLoggedUser } from "@/lib/auth";
 
@@ -177,9 +176,6 @@ export default function UnifiedHubModule() {
                 <Layers className="h-5 w-5" />
               </div>
               <h1 className="text-2xl font-bold tracking-tight">Unified Hub</h1>
-              <Badge variant="secondary" className="text-xs">
-                {UNIFIED_MODULES.length} Modules
-              </Badge>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               Manage cross-entity approvals, payslip dispatch, and consolidated reports from one workspace.
