@@ -13,6 +13,7 @@ import {
   FileText,
   HandCoins,
   Layers,
+  LayoutDashboard,
   LineChart,
   PhilippinePeso,
   PiggyBank,
@@ -35,6 +36,14 @@ interface UnifiedModuleCard {
 }
 
 const UNIFIED_MODULES: UnifiedModuleCard[] = [
+  {
+    title: "Unified Dashboard",
+    description: "Consolidated executive overview of headcount, cutoff progress, payroll totals, and pending approvals.",
+    href: "/unified/dashboard",
+    icon: LayoutDashboard,
+    accent: "text-primary bg-primary/10",
+    group: "Approvals & Dispatch",
+  },
   {
     title: "Payroll Run",
     description: "Run, adjust, process, and submit payroll across any business unit.",
