@@ -12,9 +12,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, CalendarDays, Hourglass, Timer } from "lucide-react";
 
-import type { AttendanceLog, DepartmentSchedule, AttendanceApproval, OvertimeRequest } from "../types";
+import type {
+  AttendanceLog,
+  DepartmentSchedule,
+  AttendanceApproval,
+  OvertimeRequest,
+  UndertimeRequest,
+  LeaveRequest,
+} from "../types";
 import * as attendanceApi from "../providers/attendanceApi";
 import { getLoggedUser } from "@/lib/auth";
 
@@ -75,6 +82,8 @@ export default function ApprovalModal({
   const [saving, setSaving] = useState(false);
   const [schedule, setSchedule] = useState<DepartmentSchedule | null>(null);
   const [otRequest, setOtRequest] = useState<OvertimeRequest | null>(null);
+  const [utRequest, setUtRequest] = useState<UndertimeRequest | null>(null);
+  const [leaveRequest, setLeaveRequest] = useState<LeaveRequest | null>(null);
   const [limitConfig, setLimitConfig] = useState<{ startTime: string; endTime: string; maxWorkingHours: number }>({
     startTime: "22:00",
     endTime: "06:00",
@@ -135,9 +144,15 @@ export default function ApprovalModal({
         setUndertimeMins(ut);
         setNightDiffMins(nd);
 
-        // Fetch OT request
-        attendanceApi.fetchOvertimeRequest(log.user_id, log.log_date).then(otReq => {
+        // Fetch OT, Undertime, and Leave requests in parallel
+        Promise.all([
+          attendanceApi.fetchOvertimeRequest(log.user_id, log.log_date).catch(() => null),
+          attendanceApi.fetchUndertimeRequest(log.user_id, log.log_date).catch(() => null),
+          attendanceApi.fetchLeaveRequest(log.user_id, log.log_date).catch(() => null),
+        ]).then(([otReq, utReq, lvReq]) => {
           setOtRequest(otReq);
+          setUtRequest(utReq);
+          setLeaveRequest(lvReq);
           if (otReq && otReq.status?.toLowerCase() === "approved") {
             setOvertimeMins(otReq.duration_minutes || ot);
           } else {
@@ -224,18 +239,58 @@ export default function ApprovalModal({
         </div>
 
         {otRequest && (
-          <div className={`p-3 rounded border text-sm mb-4 flex gap-2 items-start ${
+          <div className={`p-3 rounded border text-sm mb-3 flex gap-2 items-start ${
             otRequest.status?.toLowerCase() === 'approved' 
-              ? 'bg-blue-50 border-blue-200 text-blue-800 dark:bg-blue-900/20 dark:border-blue-800' 
+              ? 'bg-purple-50 border-purple-200 text-purple-900 dark:bg-purple-900/20 dark:border-purple-800 dark:text-purple-200' 
               : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-800'
           }`}>
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            <Timer className="w-5 h-5 shrink-0 mt-0.5" />
             <div>
-              <strong>Overtime Request Found ({otRequest.status})</strong>
+              <strong>Overtime Request ({otRequest.status})</strong>
               <div className="mt-1">
                 Requested: {formatTime(otRequest.ot_from)} to {formatTime(otRequest.ot_to)} ({otRequest.duration_minutes} mins)
               </div>
-              <div className="text-xs mt-0.5 opacity-80">Reason: {otRequest.purpose}</div>
+              {otRequest.purpose && <div className="text-xs mt-0.5 opacity-80">Purpose: {otRequest.purpose}</div>}
+            </div>
+          </div>
+        )}
+
+        {utRequest && (
+          <div className={`p-3 rounded border text-sm mb-3 flex gap-2 items-start ${
+            utRequest.status?.toLowerCase() === 'approved'
+              ? 'bg-orange-50 border-orange-200 text-orange-900 dark:bg-orange-900/20 dark:border-orange-800 dark:text-orange-200'
+              : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-800'
+          }`}>
+            <Hourglass className="w-5 h-5 shrink-0 mt-0.5" />
+            <div>
+              <strong>Undertime Request ({utRequest.status})</strong>
+              <div className="mt-1">
+                Actual Out: {formatTime(utRequest.actual_timeout)}
+                {utRequest.sched_timeout ? ` (Sched: ${formatTime(utRequest.sched_timeout)})` : ""}
+                {utRequest.duration_minutes ? ` • ${utRequest.duration_minutes} mins` : ""}
+              </div>
+              {utRequest.reason && <div className="text-xs mt-0.5 opacity-80">Reason: {utRequest.reason}</div>}
+            </div>
+          </div>
+        )}
+
+        {leaveRequest && (
+          <div className={`p-3 rounded border text-sm mb-3 flex gap-2 items-start ${
+            leaveRequest.status?.toLowerCase() === 'approved'
+              ? 'bg-blue-50 border-blue-200 text-blue-900 dark:bg-blue-900/20 dark:border-blue-800 dark:text-blue-200'
+              : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-800'
+          }`}>
+            <CalendarDays className="w-5 h-5 shrink-0 mt-0.5" />
+            <div>
+              <strong className="capitalize">
+                {leaveRequest.leave_type || "Leave"} Leave Request ({leaveRequest.status})
+              </strong>
+              <div className="mt-1">
+                {format(parseISO(leaveRequest.leave_start), "MMM dd, yyyy")} –{" "}
+                {format(parseISO(leaveRequest.leave_end), "MMM dd, yyyy")}
+                {leaveRequest.total_days != null ? ` (${leaveRequest.total_days}d)` : ""}
+              </div>
+              {leaveRequest.reason && <div className="text-xs mt-0.5 opacity-80">Reason: {leaveRequest.reason}</div>}
             </div>
           </div>
         )}

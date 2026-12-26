@@ -70,6 +70,35 @@ export interface OvertimeRequest {
   filed_at: string;
 }
 
+export interface UndertimeRequest {
+  undertime_id: number;
+  user_id: number;
+  department_id: number | null;
+  request_date: string;
+  sched_timeout: string | null;
+  actual_timeout: string | null;
+  duration_minutes: number;
+  reason: string | null;
+  remarks: string | null;
+  status: string;
+  filed_at: string;
+}
+
+export interface LeaveRequest {
+  leave_id: number;
+  user_id: number;
+  department_id: number | null;
+  leave_type: string;
+  leave_start: string;
+  leave_end: string;
+  total_days: string | number;
+  reason: string | null;
+  remarks: string | null;
+  status: string;
+  is_paid?: number | boolean | null;
+  filed_at: string;
+}
+
 export interface AttendanceChangeRequestFile {
   id: number;
   attendance_change_request_id: number;

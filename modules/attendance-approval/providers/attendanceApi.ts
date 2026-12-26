@@ -108,6 +108,39 @@ export async function fetchOvertimeRequest(userId: number, date: string): Promis
   return json.data && json.data.length > 0 ? json.data[0] : null;
 }
 
+export async function fetchUndertimeRequest(userId: number, date: string): Promise<any | null> {
+  try {
+    const filter = JSON.stringify({
+      _and: [
+        { user_id: { _eq: userId } },
+        { request_date: { _eq: date } }
+      ]
+    });
+    const url = `/items/undertime_request?filter=${filter}&sort=-filed_at`;
+    const json = await apiFetch(BASE_API, url);
+    return json.data && json.data.length > 0 ? json.data[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLeaveRequest(userId: number, date: string): Promise<any | null> {
+  try {
+    const filter = JSON.stringify({
+      _and: [
+        { user_id: { _eq: userId } },
+        { leave_start: { _lte: date } },
+        { leave_end: { _gte: date } }
+      ]
+    });
+    const url = `/items/leave_request?filter=${filter}&sort=-filed_at`;
+    const json = await apiFetch(BASE_API, url);
+    return json.data && json.data.length > 0 ? json.data[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchNightDiffSettings(): Promise<{ startTime: string; endTime: string; maxWorkingHours: number }> {
   try {
     const filter = JSON.stringify({
