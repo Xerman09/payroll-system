@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveApiConfig, buildForwardHeaders } from "@/lib/api-helper";
+import { getDefaultAnnualWorkingDaysSettings } from "@/lib/working-days";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,10 @@ const DEFAULT_PAYROLL_RATE_SETTINGS: ReadonlyArray<{ setting_key: string; settin
   { setting_key: "payroll_minimum_wage_region", setting_value: "" },
   { setting_key: "payroll_minimum_wage_history", setting_value: "[]" },
 ];
+
+function getDefaultPayrollSettings(): ReadonlyArray<{ setting_key: string; setting_value: string }> {
+  return [...DEFAULT_PAYROLL_RATE_SETTINGS, ...getDefaultAnnualWorkingDaysSettings()];
+}
 
 function normalizeBaseUrl(url: string) {
   return String(url || "").replace(/\/+$/, "");
@@ -81,7 +86,7 @@ export async function GET(req: NextRequest) {
         existingRows.map((r) => String(r?.setting_key ?? "").trim()).filter(Boolean)
       );
 
-      const missingDefaults = DEFAULT_PAYROLL_RATE_SETTINGS.filter((item) => {
+      const missingDefaults = getDefaultPayrollSettings().filter((item) => {
         if (prefix && !item.setting_key.startsWith(prefix)) return false;
         return !existingKeys.has(item.setting_key);
       });

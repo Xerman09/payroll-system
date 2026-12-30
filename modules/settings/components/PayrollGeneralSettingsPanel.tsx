@@ -5,6 +5,7 @@ import { format, isValid, parseISO } from "date-fns";
 import {
   AlertTriangle,
   Calendar,
+  CalendarDays,
   Clock,
   Database,
   Loader2,
@@ -16,6 +17,11 @@ import {
   Sliders,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  computeAnnualWorkingDays,
+  normalizeWorkweekDays,
+  type WorkweekDays,
+} from "@/lib/working-days";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -70,6 +76,11 @@ interface PayrollPercentageFormState {
   payroll_max_working_hours: string;
   payroll_variance_threshold_pct: string;
   payroll_special_holiday_no_work_policy: string;
+
+  // Annual working days configuration
+  payroll_workweek_days: string;
+  payroll_working_days_year: string;
+  payroll_annual_working_days: string;
 }
 
 const MULTIPLIER_KEYS = new Set<keyof PayrollPercentageFormState>([
@@ -96,6 +107,9 @@ const POLICY_KEYS = new Set<keyof PayrollPercentageFormState>([
   "payroll_special_holiday_no_work_policy",
 ]);
 
+const DEFAULT_WORKWEEK_YEAR = new Date().getFullYear();
+const DEFAULT_WORKWEEK_BREAKDOWN = computeAnnualWorkingDays(DEFAULT_WORKWEEK_YEAR, 6);
+
 const DOLE_PCT_DEFAULTS: PayrollPercentageFormState = {
   payroll_overtime_rate: "125",
   payroll_ot_rate_rest_day: "169",
@@ -116,6 +130,9 @@ const DOLE_PCT_DEFAULTS: PayrollPercentageFormState = {
   payroll_max_working_hours: "12",
   payroll_variance_threshold_pct: "10",
   payroll_special_holiday_no_work_policy: "no_work_no_pay",
+  payroll_workweek_days: String(DEFAULT_WORKWEEK_BREAKDOWN.workweekDays),
+  payroll_working_days_year: String(DEFAULT_WORKWEEK_BREAKDOWN.year),
+  payroll_annual_working_days: String(DEFAULT_WORKWEEK_BREAKDOWN.totalWorkingDays),
 };
 
 const FLAT_PCT_PRESET: PayrollPercentageFormState = {
@@ -138,6 +155,9 @@ const FLAT_PCT_PRESET: PayrollPercentageFormState = {
   payroll_max_working_hours: "0",
   payroll_variance_threshold_pct: "10",
   payroll_special_holiday_no_work_policy: "no_work_no_pay",
+  payroll_workweek_days: String(DEFAULT_WORKWEEK_BREAKDOWN.workweekDays),
+  payroll_working_days_year: String(DEFAULT_WORKWEEK_BREAKDOWN.year),
+  payroll_annual_working_days: String(DEFAULT_WORKWEEK_BREAKDOWN.totalWorkingDays),
 };
 
 const LGU_PCT_PRESET: PayrollPercentageFormState = {
@@ -160,6 +180,9 @@ const LGU_PCT_PRESET: PayrollPercentageFormState = {
   payroll_max_working_hours: "12",
   payroll_variance_threshold_pct: "10",
   payroll_special_holiday_no_work_policy: "no_work_no_pay",
+  payroll_workweek_days: String(DEFAULT_WORKWEEK_BREAKDOWN.workweekDays),
+  payroll_working_days_year: String(DEFAULT_WORKWEEK_BREAKDOWN.year),
+  payroll_annual_working_days: String(DEFAULT_WORKWEEK_BREAKDOWN.totalWorkingDays),
 };
 
 function decimalToPctString(raw: string): string {
@@ -276,6 +299,21 @@ export function PayrollGeneralSettingsPanel() {
 
   const isDirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(savedForm), [form, savedForm]);
 
+  const workingDaysBreakdown = useMemo(
+    () => computeAnnualWorkingDays(form.payroll_working_days_year, form.payroll_workweek_days),
+    [form.payroll_working_days_year, form.payroll_workweek_days]
+  );
+
+  const fiveDayBreakdown = useMemo(
+    () => computeAnnualWorkingDays(form.payroll_working_days_year, 5),
+    [form.payroll_working_days_year]
+  );
+
+  const sixDayBreakdown = useMemo(
+    () => computeAnnualWorkingDays(form.payroll_working_days_year, 6),
+    [form.payroll_working_days_year]
+  );
+
   useEffect(() => {
     void loadSettings();
   }, []);
@@ -292,10 +330,14 @@ export function PayrollGeneralSettingsPanel() {
       const rows: GeneralSettingRow[] = Array.isArray(json?.data) ? json.data : [];
       const next: PayrollPercentageFormState = { ...DOLE_PCT_DEFAULTS };
       let latest: string | null = null;
+      let hasExplicitAnnualDays = false;
 
       for (const row of rows) {
         const key = row.setting_key as keyof PayrollPercentageFormState;
         if (key in next && row.setting_value != null) {
+          if (key === "payroll_annual_working_days" && String(row.setting_value).trim() !== "") {
+            hasExplicitAnnualDays = true;
+          }
           next[key] = MULTIPLIER_KEYS.has(key)
             ? decimalToPctString(String(row.setting_value))
             : String(row.setting_value);
@@ -305,6 +347,14 @@ export function PayrollGeneralSettingsPanel() {
             latest = row.updated_at;
           }
         }
+      }
+
+      const normalizedWorkweek = normalizeWorkweekDays(next.payroll_workweek_days, 6);
+      const computed = computeAnnualWorkingDays(next.payroll_working_days_year, normalizedWorkweek);
+      next.payroll_workweek_days = String(computed.workweekDays);
+      next.payroll_working_days_year = String(computed.year);
+      if (!hasExplicitAnnualDays) {
+        next.payroll_annual_working_days = String(computed.totalWorkingDays);
       }
 
       setSavedForm(next);
@@ -322,15 +372,55 @@ export function PayrollGeneralSettingsPanel() {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  function handleWorkweekChange(days: WorkweekDays) {
+    setForm((prev) => {
+      const breakdown = computeAnnualWorkingDays(prev.payroll_working_days_year, days);
+      return {
+        ...prev,
+        payroll_workweek_days: String(days),
+        payroll_annual_working_days: String(breakdown.totalWorkingDays),
+      };
+    });
+  }
+
+  function handleWorkingDaysYearChange(rawYear: string) {
+    setForm((prev) => {
+      const parsed = Math.trunc(Number(rawYear));
+      if (Number.isFinite(parsed) && parsed >= 2000 && parsed <= 2100) {
+        const breakdown = computeAnnualWorkingDays(parsed, prev.payroll_workweek_days);
+        return {
+          ...prev,
+          payroll_working_days_year: rawYear,
+          payroll_annual_working_days: String(breakdown.totalWorkingDays),
+        };
+      }
+      return {
+        ...prev,
+        payroll_working_days_year: rawYear,
+      };
+    });
+  }
+
   function applyPreset(preset: "dole" | "flat" | "lgu") {
+    setForm((prev) => {
+      const base =
+        preset === "dole"
+          ? DOLE_PCT_DEFAULTS
+          : preset === "flat"
+            ? FLAT_PCT_PRESET
+            : LGU_PCT_PRESET;
+      return {
+        ...base,
+        payroll_workweek_days: prev.payroll_workweek_days,
+        payroll_working_days_year: prev.payroll_working_days_year,
+        payroll_annual_working_days: prev.payroll_annual_working_days,
+      };
+    });
     if (preset === "dole") {
-      setForm({ ...DOLE_PCT_DEFAULTS });
       toast.info("DOLE standard percentages loaded. Click Save Settings to apply.");
     } else if (preset === "flat") {
-      setForm({ ...FLAT_PCT_PRESET });
       toast.info("Flat 100% preset loaded. Click Save Settings to apply.");
     } else {
-      setForm({ ...LGU_PCT_PRESET });
       toast.info("LGU preset loaded. Click Save Settings to apply.");
     }
     setPresetDialog(null);
@@ -392,6 +482,21 @@ export function PayrollGeneralSettingsPanel() {
         }
         continue;
       }
+      if (key === "payroll_workweek_days") {
+        if (rawValue !== "5" && rawValue !== "6") {
+          toast.error("Workweek schedule must be either 5 days or 6 days.");
+          return;
+        }
+        continue;
+      }
+      if (key === "payroll_working_days_year") {
+        const yearNum = Math.trunc(Number(rawValue));
+        if (!Number.isFinite(yearNum) || yearNum < 2000 || yearNum > 2100) {
+          toast.error("Working days year must be between 2000 and 2100.");
+          return;
+        }
+        continue;
+      }
       const parsed = parseFloat(rawValue);
       if (!Number.isFinite(parsed) || parsed < 0) {
         toast.error(`Invalid value for ${key}: must be a non-negative number.`);
@@ -399,14 +504,25 @@ export function PayrollGeneralSettingsPanel() {
       }
     }
 
+    const syncedBreakdown = computeAnnualWorkingDays(
+      form.payroll_working_days_year,
+      form.payroll_workweek_days
+    );
+    const payloadForm: PayrollPercentageFormState = {
+      ...form,
+      payroll_workweek_days: String(syncedBreakdown.workweekDays),
+      payroll_working_days_year: String(syncedBreakdown.year),
+      payroll_annual_working_days: String(syncedBreakdown.totalWorkingDays),
+    };
+
     setSaving(true);
     try {
-      const items = (Object.entries(form) as Array<[keyof PayrollPercentageFormState, string]>).map(
-        ([key, value]) => ({
-          setting_key: key,
-          setting_value: MULTIPLIER_KEYS.has(key) ? pctStringToDecimal(value) : value.trim(),
-        })
-      );
+      const items = (
+        Object.entries(payloadForm) as Array<[keyof PayrollPercentageFormState, string]>
+      ).map(([key, value]) => ({
+        setting_key: key,
+        setting_value: MULTIPLIER_KEYS.has(key) ? pctStringToDecimal(value) : value.trim(),
+      }));
 
       const res = await fetch("/api/general-settings", {
         method: "POST",
@@ -419,7 +535,8 @@ export function PayrollGeneralSettingsPanel() {
         throw new Error(json?.error || "Failed to save payroll general settings");
       }
 
-      setSavedForm({ ...form });
+      setForm(payloadForm);
+      setSavedForm(payloadForm);
       setLastUpdated(new Date().toISOString());
       toast.success("Payroll general settings saved to general_setting.");
     } catch (err: unknown) {
@@ -511,6 +628,137 @@ export function PayrollGeneralSettingsPanel() {
             </Button>
           </div>
         </CardHeader>
+      </Card>
+
+      {/* Annual Working Days Setup */}
+      <Card className="border-none shadow-sm bg-white dark:bg-gray-900/50">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <CalendarDays className="h-4 w-4 text-primary" />
+            Annual Working Days Setup
+          </CardTitle>
+          <CardDescription>
+            Select a 5-day or 6-day workweek schedule and reference year. Total working days for the year are automatically computed from the calendar and saved in{" "}
+            <code className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded">general_setting</code>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => handleWorkweekChange(5)}
+              className={`text-left p-4 rounded-xl border transition-all ${
+                form.payroll_workweek_days === "5"
+                  ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                  : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 hover:border-primary/40"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">5-Day Workweek (Mon – Fri)</span>
+                <Badge
+                  variant={form.payroll_workweek_days === "5" ? "default" : "secondary"}
+                  className="font-mono text-[11px]"
+                >
+                  {fiveDayBreakdown.totalWorkingDays} days/yr
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                Monday to Friday schedule. Saturdays ({fiveDayBreakdown.saturdays}) and Sundays ({fiveDayBreakdown.sundays}) are counted as rest days ({fiveDayBreakdown.averageWorkingDaysPerMonth} avg days/mo).
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleWorkweekChange(6)}
+              className={`text-left p-4 rounded-xl border transition-all ${
+                form.payroll_workweek_days !== "5"
+                  ? "border-primary bg-primary/5 ring-1 ring-primary/30"
+                  : "border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 hover:border-primary/40"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">6-Day Workweek (Mon – Sat)</span>
+                <Badge
+                  variant={form.payroll_workweek_days !== "5" ? "default" : "secondary"}
+                  className="font-mono text-[11px]"
+                >
+                  {sixDayBreakdown.totalWorkingDays} days/yr
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                Monday to Saturday schedule. Sundays ({sixDayBreakdown.sundays}) are counted as rest days ({sixDayBreakdown.averageWorkingDaysPerMonth} avg days/mo).
+              </p>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+            <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 space-y-2">
+              <Label htmlFor="payroll_working_days_year" className="text-sm font-semibold">
+                Reference Year
+              </Label>
+              <Input
+                id="payroll_working_days_year"
+                type="number"
+                step="1"
+                min="2000"
+                max="2100"
+                value={form.payroll_working_days_year}
+                onChange={(e) => handleWorkingDaysYearChange(e.target.value)}
+                className="font-mono"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                {workingDaysBreakdown.totalCalendarDays} calendar days
+                {workingDaysBreakdown.isLeapYear ? " (Leap Year)" : ""}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl border border-primary/30 bg-primary/5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Total Working Days ({workingDaysBreakdown.year})
+                </span>
+                <Badge variant="secondary" className="text-[10px]">
+                  Auto
+                </Badge>
+              </div>
+              <div className="text-2xl font-bold font-mono text-primary">
+                {workingDaysBreakdown.totalWorkingDays}
+                <span className="text-xs font-normal text-muted-foreground ml-1.5">days</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Based on {workingDaysBreakdown.workweekDays}-day workweek
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                Avg. Working Days / Month
+              </span>
+              <div className="text-2xl font-bold font-mono">
+                {workingDaysBreakdown.averageWorkingDaysPerMonth}
+                <span className="text-xs font-normal text-muted-foreground ml-1.5">days/mo</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {workingDaysBreakdown.totalWorkingDays} ÷ 12 months
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/30 space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                Rest Days in {workingDaysBreakdown.year}
+              </span>
+              <div className="text-2xl font-bold font-mono">
+                {workingDaysBreakdown.totalRestDays}
+                <span className="text-xs font-normal text-muted-foreground ml-1.5">days</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {workingDaysBreakdown.workweekDays === 5
+                  ? `${workingDaysBreakdown.saturdays} Sat + ${workingDaysBreakdown.sundays} Sun`
+                  : `${workingDaysBreakdown.sundays} Sundays`}
+              </p>
+            </div>
+          </div>
+        </CardContent>
       </Card>
 
       {/* Overtime Percentages */}
