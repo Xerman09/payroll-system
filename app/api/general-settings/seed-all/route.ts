@@ -30,6 +30,7 @@ const DEFAULT_PAYROLL_RATE_SETTINGS: ReadonlyArray<{ setting_key: string; settin
   { setting_key: "payroll_minimum_wage_effective_date", setting_value: "" },
   { setting_key: "payroll_minimum_wage_region", setting_value: "" },
   { setting_key: "payroll_minimum_wage_history", setting_value: "[]" },
+  { setting_key: "payroll_excluded_department_ids", setting_value: "[]" },
 ];
 
 function getDefaultPayrollSettings(): ReadonlyArray<{ setting_key: string; setting_value: string }> {

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COMPANIES, CompanyConfig } from "@/lib/companies";
 import { buildForwardHeaders, joinUrl, parseJsonSafe } from "@/lib/api-helper";
+import {
+  PAYROLL_EXCLUDED_DEPARTMENTS_KEY,
+  parseExcludedDepartmentIds,
+} from "@/lib/payroll-departments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,6 +111,7 @@ async function fetchCompanyMetrics(
     const [
       empRes,
       deptRes,
+      excludedDeptRes,
       cutoffsRes,
       runsRes,
       pendingAttRes,
@@ -116,7 +121,10 @@ async function fetchCompanyMetrics(
       pendingCrRes,
     ] = await Promise.all([
       safeGet(`/items/user?filter=${encodeURIComponent(empFilter)}&aggregate[count]=*`),
-      safeGet(`/items/department?filter[is_delete][_neq]=1&aggregate[count]=*`),
+      safeGet(`/items/department?limit=500&filter[is_delete][_neq]=1&fields=department_id,id,is_delete`),
+      safeGet(
+        `/items/general_setting?filter[setting_key][_eq]=${encodeURIComponent(PAYROLL_EXCLUDED_DEPARTMENTS_KEY)}&limit=1&fields=setting_value`
+      ),
       safeGet(`/items/cutoff_settings?sort=-start_date&limit=2&fields=id,start_date,end_date,cutoff_type,month,year`),
       safeGet(
         `/items/payroll_run?sort=-created_at&limit=150&fields=payroll_run_id,id,status,department_id,cutoff_id,cutoff_start,cutoff_end,total_gross,total_net`
@@ -157,7 +165,34 @@ async function fetchCompanyMetrics(
     }
 
     const activeEmployees = extractAggregateCount(empRes.json);
-    const departmentsTotal = extractAggregateCount(deptRes.json);
+
+    const excludedSettingRows: Array<Record<string, unknown>> = Array.isArray(
+      (excludedDeptRes.json as { data?: unknown })?.data
+    )
+      ? ((excludedDeptRes.json as { data: Array<Record<string, unknown>> }).data ?? [])
+      : [];
+    const excludedDeptIds = parseExcludedDepartmentIds(excludedSettingRows[0]?.setting_value);
+
+    const rawDepts: Array<Record<string, unknown>> = Array.isArray(
+      (deptRes.json as { data?: unknown })?.data
+    )
+      ? ((deptRes.json as { data: Array<Record<string, unknown>> }).data ?? [])
+      : [];
+    const payrollDeptIds = new Set<number>();
+    for (const d of rawDepts) {
+      const del = d.is_delete as { data?: number[] } | number | boolean | string | null | undefined;
+      const isDel =
+        del === 1 ||
+        del === true ||
+        del === "1" ||
+        (typeof del === "object" && del !== null && "data" in del && del.data?.[0] === 1);
+      if (isDel) continue;
+      const deptId = Number(d.department_id ?? d.id);
+      if (Number.isFinite(deptId) && deptId > 0 && !excludedDeptIds.has(deptId)) {
+        payrollDeptIds.add(deptId);
+      }
+    }
+    const departmentsTotal = payrollDeptIds.size;
 
     const cutoffs: Array<Record<string, unknown>> = Array.isArray(
       (cutoffsRes.json as { data?: unknown })?.data
@@ -206,7 +241,10 @@ async function fetchCompanyMetrics(
       latestNet += toNum(r.total_net);
       latestGross += toNum(r.total_gross);
       if (r.department_id != null) {
-        completedDeptIds.add(String(r.department_id));
+        const deptNum = Number(r.department_id);
+        if (Number.isFinite(deptNum) && !excludedDeptIds.has(deptNum)) {
+          completedDeptIds.add(String(deptNum));
+        }
       }
     }
 

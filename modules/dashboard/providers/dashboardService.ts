@@ -1,6 +1,10 @@
 // @modules/dashboard/providers/dashboardService.ts
 import * as api from "./dashboardApi";
 import { format } from "date-fns";
+import {
+  PAYROLL_EXCLUDED_DEPARTMENTS_KEY,
+  parseExcludedDepartmentIds,
+} from "@/lib/payroll-departments";
 import type {
   DashboardData,
   CutoffProgressData,
@@ -50,7 +54,14 @@ function computeDefaultPayoutDate(cutoff: Record<string, unknown>): Date | null 
 
 export const fetchDashboardData = async (): Promise<DashboardData> => {
   // A. Fetch all core master data in parallel
-  const [allUsersRaw, departmentsRaw, postedRunsRaw, pendingApprovalsRaw, cutoffsRaw] = await Promise.all([
+  const [
+    allUsersRaw,
+    departmentsRaw,
+    postedRunsRaw,
+    pendingApprovalsRaw,
+    cutoffsRaw,
+    excludedDeptSetting,
+  ] = await Promise.all([
     api.fetchUsers({
       fields: "user_id,user_fname,user_lname,user_department,is_deleted"
     }),
@@ -58,7 +69,10 @@ export const fetchDashboardData = async (): Promise<DashboardData> => {
     api.fetchPostedPayrollRuns(),
     api.fetchPendingApprovals(),
     api.fetchCutoffs(),
+    api.fetchGeneralSetting(PAYROLL_EXCLUDED_DEPARTMENTS_KEY),
   ]);
+
+  const excludedPayrollDeptIds = parseExcludedDepartmentIds(excludedDeptSetting);
 
   // Total employees count: Filter active employees
   const activeUsers = allUsersRaw.filter((u: Record<string, unknown>) => {
@@ -73,6 +87,12 @@ export const fetchDashboardData = async (): Promise<DashboardData> => {
   const activeDepartments = departmentsRaw.filter((d: Record<string, unknown>) => {
     const del = d.is_delete ?? d.is_deleted;
     return !(del === 1 || del === true || del === "1" || (del as any)?.data?.[0] === 1);
+  });
+
+  // Only payroll-included departments count toward cutoff completion percentage
+  const payrollDepartments = activeDepartments.filter((d: Record<string, unknown>) => {
+    const deptId = Number(d.department_id || d.id);
+    return !excludedPayrollDeptIds.has(deptId);
   });
 
   // B. Department Distribution Logic
@@ -202,10 +222,10 @@ export const fetchDashboardData = async (): Promise<DashboardData> => {
     payoutDate: null,
     paidDayPlusOne: null,
     isWindowActive: false,
-    totalDepartments: activeDepartments.length,
+    totalDepartments: payrollDepartments.length,
     completedDepartments: 0,
     percentage: 0,
-    departments: activeDepartments.map((d) => ({
+    departments: payrollDepartments.map((d) => ({
       id: Number(d.department_id || d.id),
       name: String(d.department_name || d.name || `Department #${d.id}`),
       isCompleted: false,
@@ -239,7 +259,7 @@ export const fetchDashboardData = async (): Promise<DashboardData> => {
       }
     });
 
-    const deptProgressItems: DepartmentProgressItem[] = activeDepartments.map((d) => {
+    const deptProgressItems: DepartmentProgressItem[] = payrollDepartments.map((d) => {
       const deptId = Number(d.department_id || d.id);
       const isCompleted = isConsolidatedPosted || postedDeptIdSet.has(deptId);
       return {
@@ -251,7 +271,7 @@ export const fetchDashboardData = async (): Promise<DashboardData> => {
     });
 
     const completedCount = deptProgressItems.filter((item) => item.isCompleted).length;
-    const totalCount = activeDepartments.length;
+    const totalCount = payrollDepartments.length;
     const percentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
     const typeLabel =
