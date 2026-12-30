@@ -97,3 +97,20 @@ export async function fetchCutoffs(): Promise<Record<string, unknown>[]> {
 export async function fetchPayrollRuns(params: Record<string, string> = {}): Promise<Record<string, unknown>[]> {
   return fetchAllInBatches<Record<string, unknown>>("/items/payroll_run", params).catch(() => []);
 }
+
+export async function fetchGeneralSetting(key: string): Promise<string | null> {
+  try {
+    const json = await apiFetch("/items/general_setting", {
+      "filter[setting_key][_eq]": key,
+      limit: "1",
+      fields: "setting_value",
+    });
+    const rows = Array.isArray(json?.data) ? json.data : [];
+    if (rows.length > 0 && rows[0]?.setting_value != null) {
+      return String(rows[0].setting_value).trim();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

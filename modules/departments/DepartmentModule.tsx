@@ -44,6 +44,8 @@ export function DepartmentModule() {
   const [allDepartments, setAllDepartments] = useState<Department[]>([]);
   const [allUsers, setAllUsers] = useState<UserLookup[]>([]);
   const [schedulesByDept, setSchedulesByDept] = useState<Record<number, DepartmentSchedule>>({});
+  const [excludedPayrollDeptIds, setExcludedPayrollDeptIds] = useState<Set<number>>(new Set());
+  const [togglingPayrollDeptId, setTogglingPayrollDeptId] = useState<number | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [scheduleSearch, setScheduleSearch] = useState("");
@@ -71,11 +73,12 @@ export function DepartmentModule() {
   useEffect(() => {
     async function init() {
       try {
-        const [depts, users, schedules, readOnlySetting] = await Promise.all([
+        const [depts, users, schedules, readOnlySetting, excludedIds] = await Promise.all([
           departmentApi.fetchAllDepartments(),
           departmentApi.fetchAllUsers(),
           departmentApi.fetchAllDepartmentSchedules(),
           departmentApi.fetchGeneralSetting("payroll_department_management_read_only"),
+          departmentApi.fetchExcludedPayrollDepartmentIds(),
         ]);
         setAllDepartments(depts);
         setAllUsers(users);
@@ -86,6 +89,7 @@ export function DepartmentModule() {
           }
         }
         setSchedulesByDept(map);
+        setExcludedPayrollDeptIds(excludedIds);
         setIsReadOnly(readOnlySetting === "1" || readOnlySetting === "true");
       } catch {
         toast.error("Failed to load department lookups");
@@ -98,6 +102,42 @@ export function DepartmentModule() {
     setScheduleDept(dept);
     setScheduleModalOpen(true);
   };
+
+  const handleTogglePayroll = async (dept: Department, includeInPayroll: boolean) => {
+    if (dept.department_id == null) return;
+    const deptId = Number(dept.department_id);
+    const prevSet = new Set(excludedPayrollDeptIds);
+    const nextSet = new Set(excludedPayrollDeptIds);
+    if (includeInPayroll) {
+      nextSet.delete(deptId);
+    } else {
+      nextSet.add(deptId);
+    }
+
+    setExcludedPayrollDeptIds(nextSet);
+    setTogglingPayrollDeptId(deptId);
+    try {
+      await departmentApi.saveExcludedPayrollDepartmentIds(nextSet);
+      toast.success(
+        includeInPayroll
+          ? `"${dept.department_name}" is now included in payroll progress.`
+          : `"${dept.department_name}" is excluded from payroll progress.`
+      );
+    } catch (err: unknown) {
+      setExcludedPayrollDeptIds(prevSet);
+      toast.error(err instanceof Error ? err.message : "Failed to update payroll status");
+    } finally {
+      setTogglingPayrollDeptId(null);
+    }
+  };
+
+  const payrollIncludedCount = useMemo(
+    () =>
+      allDepartments.filter(
+        (d) => d.department_id != null && !excludedPayrollDeptIds.has(Number(d.department_id))
+      ).length,
+    [allDepartments, excludedPayrollDeptIds]
+  );
 
   const filteredScheduleDepts = useMemo(() => {
     const q = scheduleSearch.trim().toLowerCase();
@@ -252,6 +292,11 @@ export function DepartmentModule() {
                       className="pl-9"
                     />
                   </div>
+                  <div className="text-xs text-muted-foreground">
+                    Counted in Payroll:{" "}
+                    <span className="font-semibold text-foreground">{payrollIncludedCount}</span> /{" "}
+                    {allDepartments.length} departments
+                  </div>
                 </div>
 
                 <DepartmentTable
@@ -277,6 +322,9 @@ export function DepartmentModule() {
                   onEdit={openEditModal}
                   onDelete={confirmDelete}
                   onManageSchedule={openScheduleModal}
+                  excludedPayrollDeptIds={excludedPayrollDeptIds}
+                  togglingPayrollDeptId={togglingPayrollDeptId}
+                  onTogglePayroll={handleTogglePayroll}
                   isReadOnly={isReadOnly}
                 />
               </CardContent>

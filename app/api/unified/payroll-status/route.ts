@@ -2,6 +2,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COMPANIES, CompanyConfig } from "@/lib/companies";
 import { buildForwardHeaders, joinUrl, parseJsonSafe } from "@/lib/api-helper";
+import {
+  PAYROLL_EXCLUDED_DEPARTMENTS_KEY,
+  parseExcludedDepartmentIds,
+} from "@/lib/payroll-departments";
 import type {
   CompanyPayrollStatus,
   OverallPayrollStatus,
@@ -112,18 +116,24 @@ async function fetchCompanyPayrollStatus(
 
     const pathCutoffs = `/items/cutoff_settings?sort=-start_date&limit=25`;
     const pathDepts = `/items/department?limit=500&filter[is_delete][_neq]=1&fields=department_id,id,department_name,name,is_delete`;
+    const pathExcludedDepts = `/items/general_setting?filter[setting_key][_eq]=${encodeURIComponent(PAYROLL_EXCLUDED_DEPARTMENTS_KEY)}&limit=1&fields=setting_value`;
     const pathRuns = `/items/payroll_run?sort=-created_at&limit=200&fields=payroll_run_id,id,payroll_ref_no,status,department_id,department_name,cutoff_id,cutoff_start,cutoff_end,cutoff_type,payout_date,total_gross,total_net,total_deductions,headcount,employee_count,created_at,posted_at`;
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-    const [resCutoffs, resDepts, resRuns] = await Promise.all([
+    const [resCutoffs, resDepts, resExcludedDepts, resRuns] = await Promise.all([
       fetch(joinUrl(company.apiBase, pathCutoffs), {
         headers,
         signal: controller.signal,
         cache: "no-store",
       }).catch((e) => ({ ok: false, status: 500, error: e.message } as any)),
       fetch(joinUrl(company.apiBase, pathDepts), {
+        headers,
+        signal: controller.signal,
+        cache: "no-store",
+      }).catch((e) => ({ ok: false, status: 500, error: e.message } as any)),
+      fetch(joinUrl(company.apiBase, pathExcludedDepts), {
         headers,
         signal: controller.signal,
         cache: "no-store",
@@ -159,16 +169,25 @@ async function fetchCompanyPayrollStatus(
 
     const jsonCutoffs = resCutoffs.ok ? await parseJsonSafe(resCutoffs) : null;
     const jsonDepts = resDepts.ok ? await parseJsonSafe(resDepts) : null;
+    const jsonExcludedDepts = resExcludedDepts.ok ? await parseJsonSafe(resExcludedDepts) : null;
     const jsonRuns = resRuns.ok ? await parseJsonSafe(resRuns) : null;
 
     const rawCutoffs: Record<string, unknown>[] = Array.isArray(jsonCutoffs?.data) ? jsonCutoffs.data : [];
     const rawDepts: RawDepartment[] = Array.isArray(jsonDepts?.data) ? jsonDepts.data : [];
     const rawRuns: RawPayrollRun[] = Array.isArray(jsonRuns?.data) ? jsonRuns.data : [];
+    const excludedSettingRows: Array<Record<string, unknown>> = Array.isArray(jsonExcludedDepts?.data)
+      ? jsonExcludedDepts.data
+      : [];
+    const excludedDeptIds = parseExcludedDepartmentIds(excludedSettingRows[0]?.setting_value);
 
-    // Filter active departments (exclude deleted)
+    // Filter active payroll departments (exclude deleted and non-payroll departments)
     const activeDepts = rawDepts.filter((d) => {
       const del = d.is_delete;
-      return !(del === 1 || del === true || del === "1" || (del as any)?.data?.[0] === 1);
+      const isDel = del === 1 || del === true || del === "1" || (del as any)?.data?.[0] === 1;
+      if (isDel) return false;
+      const deptId = Number(d.department_id ?? d.id);
+      if (Number.isFinite(deptId) && excludedDeptIds.has(deptId)) return false;
+      return true;
     });
 
     if (rawCutoffs.length === 0) {

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { ArrowUpDown, Clock, Pencil, Trash2, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -38,6 +39,9 @@ interface DepartmentTableProps {
   onEdit: (dept: Department) => void;
   onDelete: (dept: Department) => void;
   onManageSchedule: (dept: Department) => void;
+  excludedPayrollDeptIds: Set<number>;
+  togglingPayrollDeptId?: number | null;
+  onTogglePayroll: (dept: Department, includeInPayroll: boolean) => void;
   isReadOnly?: boolean;
 }
 
@@ -76,6 +80,9 @@ export default function DepartmentTable({
   onEdit,
   onDelete,
   onManageSchedule,
+  excludedPayrollDeptIds,
+  togglingPayrollDeptId = null,
+  onTogglePayroll,
   isReadOnly = false,
 }: DepartmentTableProps) {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -128,6 +135,7 @@ export default function DepartmentTable({
               <TableHead>Parent Division</TableHead>
               <TableHead>Department Head</TableHead>
               <TableHead>Schedule</TableHead>
+              <TableHead>Payroll</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -140,12 +148,13 @@ export default function DepartmentTable({
                   <TableCell><Skeleton className="h-4 w-24" /></TableCell>
                   <TableCell><Skeleton className="h-4 w-32" /></TableCell>
                   <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                  <TableCell><Skeleton className="h-5 w-20" /></TableCell>
                   <TableCell><Skeleton className="h-8 w-20 ml-auto" /></TableCell>
                 </TableRow>
               ))
             ) : departments.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-12 text-gray-500">
+                <TableCell colSpan={7} className="text-center py-12 text-gray-500">
                   No departments found.
                 </TableCell>
               </TableRow>
@@ -203,6 +212,32 @@ export default function DepartmentTable({
                         <Badge variant="outline" className="text-[11px] text-muted-foreground font-normal">
                           No Schedule
                         </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {dept.department_id != null ? (
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={!excludedPayrollDeptIds.has(Number(dept.department_id))}
+                            disabled={togglingPayrollDeptId === Number(dept.department_id)}
+                            onCheckedChange={(checked) => onTogglePayroll(dept, checked)}
+                            aria-label={`Toggle payroll inclusion for ${dept.department_name}`}
+                          />
+                          <Badge
+                            variant="outline"
+                            className={
+                              !excludedPayrollDeptIds.has(Number(dept.department_id))
+                                ? "text-[11px] border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium"
+                                : "text-[11px] text-muted-foreground font-normal"
+                            }
+                          >
+                            {!excludedPayrollDeptIds.has(Number(dept.department_id))
+                              ? "Payroll"
+                              : "Non-Payroll"}
+                          </Badge>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right">

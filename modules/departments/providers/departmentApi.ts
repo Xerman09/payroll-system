@@ -1,4 +1,9 @@
 import type { Department, DepartmentSchedule, UserLookup } from "../types";
+import {
+  PAYROLL_EXCLUDED_DEPARTMENTS_KEY,
+  parseExcludedDepartmentIds,
+  serializeExcludedDepartmentIds,
+} from "@/lib/payroll-departments";
 
 const BASE_API = "/api/departments";
 const USERS_API = "/api/employees"; // we can reuse employees endpoint for users
@@ -254,4 +259,31 @@ export async function deleteDepartmentSchedule(scheduleId: number): Promise<void
   await apiFetch(BASE_API, `/items/department_schedule/${scheduleId}`, {
     method: "DELETE",
   });
+}
+
+// ==================== PAYROLL DEPARTMENT INCLUSION ====================
+
+export async function fetchExcludedPayrollDepartmentIds(): Promise<Set<number>> {
+  try {
+    const raw = await fetchGeneralSetting(PAYROLL_EXCLUDED_DEPARTMENTS_KEY);
+    return parseExcludedDepartmentIds(raw);
+  } catch (err) {
+    console.error("Failed to fetch excluded payroll departments:", err);
+    return new Set<number>();
+  }
+}
+
+export async function saveExcludedPayrollDepartmentIds(ids: Iterable<number>): Promise<void> {
+  const res = await fetch("/api/general-settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      setting_key: PAYROLL_EXCLUDED_DEPARTMENTS_KEY,
+      setting_value: serializeExcludedDepartmentIds(ids),
+    }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.success === false) {
+    throw new Error(json?.error || "Failed to update payroll department setting");
+  }
 }
