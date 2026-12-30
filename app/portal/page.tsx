@@ -95,10 +95,12 @@ export default function EnterprisePortal() {
       document.cookie = `selected_company_id=${entities[0].id}; expires=${date.toUTCString()}; path=/`;
     }
     const logged = getLoggedUser();
-    if (logged) {
-      router.push("/unified");
+    if (logged?.user_id) {
+      router.push(`/unified/dashboard/${logged.user_id}`);
+    } else if (logged) {
+      router.push("/unified/dashboard");
     } else {
-      router.push("/auth/login?next=/unified");
+      router.push("/auth/login?next=/unified/dashboard");
     }
   };
 

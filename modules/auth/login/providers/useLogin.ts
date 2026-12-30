@@ -41,6 +41,7 @@ export function useLogin() {
       }
       toast.success("Login successful!");
 
+      const userId = json.user?.user_id;
       const isUnifiedCookie =
         typeof document !== "undefined" &&
         document.cookie.split(";").some((c) => c.trim() === "unified_mode=1");
@@ -48,12 +49,19 @@ export function useLogin() {
         typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("next")
           : null;
-      const targetPath =
+      const resolvedNext =
         nextParam && nextParam.startsWith("/")
-          ? nextParam
-          : isUnifiedCookie
-            ? "/unified"
-            : "/dashboard";
+          ? nextParam === "/unified/dashboard" && userId
+            ? `/unified/dashboard/${userId}`
+            : nextParam
+          : null;
+      const targetPath =
+        resolvedNext ??
+        (isUnifiedCookie
+          ? userId
+            ? `/unified/dashboard/${userId}`
+            : "/unified/dashboard"
+          : "/dashboard");
 
       setTimeout(() => {
         router.replace(targetPath);
