@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COMPANIES } from "@/lib/companies";
 import { buildForwardHeaders } from "@/lib/api-helper";
+import { getDefaultAnnualWorkingDaysSettings } from "@/lib/working-days";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,10 @@ const DEFAULT_PAYROLL_RATE_SETTINGS: ReadonlyArray<{ setting_key: string; settin
   { setting_key: "payroll_minimum_wage_region", setting_value: "" },
   { setting_key: "payroll_minimum_wage_history", setting_value: "[]" },
 ];
+
+function getDefaultPayrollSettings(): ReadonlyArray<{ setting_key: string; setting_value: string }> {
+  return [...DEFAULT_PAYROLL_RATE_SETTINGS, ...getDefaultAnnualWorkingDaysSettings()];
+}
 
 function buildUrl(base: string, path: string) {
   const b = String(base || "").replace(/\/+$/, "");
@@ -81,7 +86,7 @@ export async function POST(req: NextRequest) {
             rows.map((r) => String(r?.setting_key ?? "").trim()).filter(Boolean)
           );
 
-          const missing = DEFAULT_PAYROLL_RATE_SETTINGS.filter(
+          const missing = getDefaultPayrollSettings().filter(
             (item) => !existingKeys.has(item.setting_key)
           );
 
