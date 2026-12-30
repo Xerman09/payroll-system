@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, isValid, parseISO } from "date-fns";
 import {
@@ -64,6 +64,21 @@ function formatDateSafe(dateStr?: string | null, pattern = "MMM dd, yyyy"): stri
   }
 }
 
+function formatCutoffRange(start?: string | null, end?: string | null): string | null {
+  if (!start || !end) return null;
+  try {
+    const s = parseISO(String(start));
+    const e = parseISO(String(end));
+    if (!isValid(s) || !isValid(e)) return null;
+    if (format(s, "yyyy") === format(e, "yyyy")) {
+      return `${format(s, "MMM dd")} – ${format(e, "MMM dd, yyyy")}`;
+    }
+    return `${format(s, "MMM dd, yyyy")} – ${format(e, "MMM dd, yyyy")}`;
+  } catch {
+    return null;
+  }
+}
+
 export default function UnifiedDashboardModule() {
   const router = useRouter();
   const [data, setData] = useState<UnifiedDashboardResponse | null>(null);
@@ -119,7 +134,52 @@ export default function UnifiedDashboardModule() {
   };
 
   const summary = data?.summary;
-  const companies = data?.companies ?? [];
+  const companies = useMemo(() => data?.companies ?? [], [data?.companies]);
+
+  const cutoffSummary = useMemo(() => {
+    const rangeMap = new Map<
+      string,
+      { label: string; start: string; companies: string[] }
+    >();
+
+    for (const c of companies) {
+      if (!c.online || !c.latest_cutoff_start || !c.latest_cutoff_end) continue;
+      const key = `${c.latest_cutoff_start}|${c.latest_cutoff_end}`;
+      const label = formatCutoffRange(c.latest_cutoff_start, c.latest_cutoff_end);
+      if (!label) continue;
+      const existing = rangeMap.get(key);
+      if (existing) {
+        existing.companies.push(c.company_name);
+      } else {
+        rangeMap.set(key, {
+          label,
+          start: c.latest_cutoff_start,
+          companies: [c.company_name],
+        });
+      }
+    }
+
+    const entries = Array.from(rangeMap.values()).sort((a, b) => {
+      if (b.companies.length !== a.companies.length) {
+        return b.companies.length - a.companies.length;
+      }
+      return b.start.localeCompare(a.start);
+    });
+
+    if (entries.length === 0) {
+      return { primary: null as string | null, extraCount: 0, tooltip: "" };
+    }
+
+    const tooltip = entries
+      .map((e) => `${e.label}: ${e.companies.join(", ")}`)
+      .join("\n");
+
+    return {
+      primary: entries[0].label,
+      extraCount: entries.length - 1,
+      tooltip,
+    };
+  }, [companies]);
 
   const approvalQueues = [
     {
@@ -260,6 +320,21 @@ export default function UnifiedDashboardModule() {
               <p className="mt-1 text-xs text-emerald-600 font-medium">
                 {summary?.departments_completed ?? 0}/{summary?.departments_total ?? 0} departments done
               </p>
+              {!loading && (
+                <p
+                  className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground truncate"
+                  title={cutoffSummary.tooltip || undefined}
+                >
+                  <Calendar className="h-3 w-3 shrink-0" />
+                  <span className="truncate">
+                    {cutoffSummary.primary
+                      ? cutoffSummary.extraCount > 0
+                        ? `${cutoffSummary.primary} (+${cutoffSummary.extraCount} other)`
+                        : cutoffSummary.primary
+                      : "No active cutoff"}
+                  </span>
+                </p>
+              )}
             </CardContent>
           </Card>
 
