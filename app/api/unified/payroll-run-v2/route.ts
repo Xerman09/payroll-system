@@ -146,7 +146,7 @@ async function fetchCompanyData(
   try {
     const headers = buildForwardHeaders(req, company, { forceServiceToken: true });
 
-    const [resUsers, resDepts, resWages, resCutoffs, resSettings] = await Promise.all([
+    const [resUsers, resDepts, resWages, resCutoffs, resPostedRuns, resSettings] = await Promise.all([
       fetch(
         joinUrl(
           company.apiBase,
@@ -171,7 +171,14 @@ async function fetchCompanyData(
       fetch(
         joinUrl(
           company.apiBase,
-          "/items/cutoff_settings?sort=-start_date&limit=30&fields=id,start_date,end_date,cutoff_type,payout_date,month,year"
+          "/items/cutoff_settings?sort=-start_date&limit=30&fields=id,start_date,end_date,cutoff_type,payout_date,month,year,period_status"
+        ),
+        { headers, cache: "no-store", signal: controller.signal }
+      ).catch(() => null),
+      fetch(
+        joinUrl(
+          company.apiBase,
+          "/items/payroll_run?filter[status][_eq]=POSTED&sort=-created_at&limit=500&fields=id,cutoff_id,cutoff_start,cutoff_end,department_id,status"
         ),
         { headers, cache: "no-store", signal: controller.signal }
       ).catch(() => null),
@@ -188,11 +195,14 @@ async function fetchCompanyData(
       throw new Error(`Users API returned HTTP ${resUsers.status}`);
     }
 
-    const [jUsers, jDepts, jWages, jCutoffs, jSettings] = await Promise.all([
+    const [jUsers, jDepts, jWages, jCutoffs, jPostedRuns, jSettings] = await Promise.all([
       resUsers.json().catch(() => null),
       resDepts.ok ? resDepts.json().catch(() => null) : Promise.resolve(null),
       resWages.ok ? resWages.json().catch(() => null) : Promise.resolve(null),
       resCutoffs && resCutoffs.ok ? resCutoffs.json().catch(() => null) : Promise.resolve(null),
+      resPostedRuns && resPostedRuns.ok
+        ? resPostedRuns.json().catch(() => null)
+        : Promise.resolve(null),
       resSettings && resSettings.ok ? resSettings.json().catch(() => null) : Promise.resolve(null),
     ]);
 
@@ -200,6 +210,7 @@ async function fetchCompanyData(
     const depts = pickArray(jDepts);
     const wages = pickArray(jWages);
     const rawCutoffs = pickArray(jCutoffs);
+    const postedRuns = pickArray(jPostedRuns);
     const settingsRows = pickArray(jSettings);
 
     const settingsMap = new Map<string, string>();
@@ -212,12 +223,55 @@ async function fetchCompanyData(
       settingsMap.get(PAYROLL_EXCLUDED_DEPARTMENTS_KEY)
     );
 
+    const deptMap = new Map<number, string>();
+    const activePayrollDeptIds = new Set<number>();
+    for (const d of depts) {
+      const id = toNum(d.department_id ?? d.id);
+      if (!id) continue;
+      deptMap.set(id, String(d.department_name ?? d.name ?? "General").trim() || "General");
+      if (!isTruthyFlag(d.is_delete) && !excludedDeptIds.has(id)) {
+        activePayrollDeptIds.add(id);
+      }
+    }
+
     const companyCutoffs = rawCutoffs
       .map((c) => {
         const start = c.start_date ? String(c.start_date).slice(0, 10) : "";
         const end = c.end_date ? String(c.end_date).slice(0, 10) : "";
         const id = toNum(c.id);
         if (!start || !end || !id) return null;
+
+        const periodStatus = String(c.period_status ?? "").trim().toUpperCase();
+        const isClosed = periodStatus === "CLOSED" || periodStatus === "POSTED";
+
+        const matchingPostedRuns = postedRuns.filter((r) => {
+          const rCutoffId = toNum(r.cutoff_id);
+          if (rCutoffId > 0 && rCutoffId === id) return true;
+          const rStart = r.cutoff_start ? String(r.cutoff_start).slice(0, 10) : "";
+          const rEnd = r.cutoff_end ? String(r.cutoff_end).slice(0, 10) : "";
+          return Boolean(rStart && rEnd && rStart === start && rEnd === end);
+        });
+
+        const isConsolidatedPosted = matchingPostedRuns.some(
+          (r) =>
+            r.department_id == null ||
+            r.department_id === "" ||
+            String(r.department_id).toUpperCase() === "ALL" ||
+            toNum(r.department_id) === 0
+        );
+
+        const postedDeptIds = new Set<number>();
+        for (const r of matchingPostedRuns) {
+          const deptId = toNum(r.department_id);
+          if (deptId > 0) postedDeptIds.add(deptId);
+        }
+
+        const isAllPayrollDeptsPosted =
+          activePayrollDeptIds.size > 0 &&
+          Array.from(activePayrollDeptIds).every((deptId) => postedDeptIds.has(deptId));
+
+        const isDoneOrPosted = isClosed || isConsolidatedPosted || isAllPayrollDeptsPosted;
+
         return {
           key: `${start}_${end}`,
           id,
@@ -227,6 +281,7 @@ async function fetchCompanyData(
           payout_date: c.payout_date ? String(c.payout_date).slice(0, 10) : null,
           month: c.month != null ? toNum(c.month) : null,
           year: c.year != null ? toNum(c.year) : null,
+          is_done_or_posted: isDoneOrPosted,
         };
       })
       .filter((c): c is NonNullable<typeof c> => c !== null);
@@ -237,14 +292,6 @@ async function fetchCompanyData(
       if (k.startsWith("payroll_v2_holds_")) {
         const ck = k.slice("payroll_v2_holds_".length);
         holdsByCutoffKey[ck] = parseHoldMap(v);
-      }
-    }
-
-    const deptMap = new Map<number, string>();
-    for (const d of depts) {
-      const id = toNum(d.department_id ?? d.id);
-      if (id) {
-        deptMap.set(id, String(d.department_name ?? d.name ?? "General").trim() || "General");
       }
     }
 
@@ -416,6 +463,7 @@ async function fetchCompanyData(
         payout_date: string | null;
         month: number | null;
         year: number | null;
+        is_done_or_posted: boolean;
       }>,
       holdsByCutoffKey: {} as Record<string, Record<string, PayrollRunV2HoldRecord>>,
       requestedCutoffKey,
@@ -439,8 +487,12 @@ export async function GET(req: NextRequest) {
       targetCompanies.map((company) => fetchCompanyData(company, req, requestedCutoffKey))
     );
 
-    // Consolidate cutoffs across all companies by start_date_end_date
-    const cutoffMap = new Map<string, PayrollRunV2CutoffOption>();
+    // Consolidate cutoffs across all companies by start_date_end_date,
+    // excluding periods that are already closed or fully posted across companies
+    const cutoffMap = new Map<
+      string,
+      PayrollRunV2CutoffOption & { hasOpenCompany: boolean }
+    >();
     for (const res of results) {
       for (const c of res.cutoffs) {
         const existing = cutoffMap.get(c.key);
@@ -448,6 +500,7 @@ export async function GET(req: NextRequest) {
           existing.company_cutoff_ids[res.status.company_id] = c.id;
           if (!existing.cutoff_type && c.cutoff_type) existing.cutoff_type = c.cutoff_type;
           if (!existing.payout_date && c.payout_date) existing.payout_date = c.payout_date;
+          if (!c.is_done_or_posted) existing.hasOpenCompany = true;
         } else {
           cutoffMap.set(c.key, {
             key: c.key,
@@ -458,17 +511,29 @@ export async function GET(req: NextRequest) {
             month: c.month,
             year: c.year,
             company_cutoff_ids: { [res.status.company_id]: c.id },
+            hasOpenCompany: !c.is_done_or_posted,
           });
         }
       }
     }
 
-    const cutoffs = Array.from(cutoffMap.values()).sort((a, b) =>
-      b.start_date.localeCompare(a.start_date)
-    );
+    const cutoffs: PayrollRunV2CutoffOption[] = Array.from(cutoffMap.values())
+      .filter((c) => c.hasOpenCompany)
+      .map((c) => ({
+        key: c.key,
+        start_date: c.start_date,
+        end_date: c.end_date,
+        cutoff_type: c.cutoff_type,
+        payout_date: c.payout_date,
+        month: c.month,
+        year: c.year,
+        company_cutoff_ids: c.company_cutoff_ids,
+      }))
+      .sort((a, b) => b.start_date.localeCompare(a.start_date));
 
+    const openCutoffKeys = new Set(cutoffs.map((c) => c.key));
     const selectedCutoffKey =
-      requestedCutoffKey && cutoffMap.has(requestedCutoffKey)
+      requestedCutoffKey && openCutoffKeys.has(requestedCutoffKey)
         ? requestedCutoffKey
         : cutoffs[0]?.key ?? null;
 
