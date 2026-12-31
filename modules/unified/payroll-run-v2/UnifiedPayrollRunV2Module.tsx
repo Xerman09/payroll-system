@@ -5,9 +5,15 @@ import { format, isValid, parseISO } from "date-fns";
 import {
   Building2,
   Calculator,
+  CalendarDays,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Loader2,
+  PauseCircle,
   PhilippinePeso,
+  PlayCircle,
   RefreshCw,
   Search,
   Users,
@@ -20,8 +26,26 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -31,7 +55,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { getLoggedUser } from "@/lib/auth";
 import type {
+  PayrollRunV2CutoffOption,
   PayrollRunV2EmployeeRow,
   PayrollRunV2EmployeesResponse,
 } from "@/app/api/unified/payroll-run-v2/route";
@@ -44,7 +70,7 @@ function formatPeso(amount: number): string {
   })}`;
 }
 
-function formatDateSafe(dateStr?: string | null, pattern = "MMM dd, yyyy • hh:mm a"): string {
+function formatDateSafe(dateStr?: string | null, pattern = "MMM dd, yyyy"): string {
   if (!dateStr) return "—";
   try {
     const parsed = parseISO(String(dateStr));
@@ -57,26 +83,56 @@ function formatDateSafe(dateStr?: string | null, pattern = "MMM dd, yyyy • hh:
   }
 }
 
+function formatCutoffType(cutoffType?: string | null): string {
+  const upper = String(cutoffType || "").toUpperCase();
+  if (upper === "FIRST") return "1st Cutoff";
+  if (upper === "SECOND") return "2nd Cutoff";
+  return cutoffType ? String(cutoffType) : "";
+}
+
+function formatCutoffLabel(c: PayrollRunV2CutoffOption): string {
+  const startLabel = formatDateSafe(c.start_date, "MMM dd");
+  const endLabel = formatDateSafe(c.end_date, "MMM dd, yyyy");
+  const typeLabel = formatCutoffType(c.cutoff_type);
+  return typeLabel ? `${startLabel} – ${endLabel} (${typeLabel})` : `${startLabel} – ${endLabel}`;
+}
+
 const PAGE_SIZE = 50;
 
 export default function UnifiedPayrollRunV2Module() {
   const [data, setData] = useState<PayrollRunV2EmployeesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const [selectedCutoffKey, setSelectedCutoffKey] = useState<string>("");
+  const [cutoffPopoverOpen, setCutoffPopoverOpen] = useState(false);
+
   const [search, setSearch] = useState("");
+  const [holdFilter, setHoldFilter] = useState<"ALL" | "INCLUDED" | "ON_HOLD">("ALL");
   const [page, setPage] = useState(1);
 
-  const loadEmployees = useCallback(async (isRefresh = false) => {
+  // Hold dialog & per-row mutation state
+  const [holdDialogTarget, setHoldDialogTarget] = useState<PayrollRunV2EmployeeRow | null>(null);
+  const [holdReason, setHoldReason] = useState("");
+  const [togglingRowKey, setTogglingRowKey] = useState<string | null>(null);
+
+  const loadData = useCallback(async (cutoffKey?: string | null, isRefresh = false) => {
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
 
-      const res = await fetch("/api/unified/payroll-run-v2", { cache: "no-store" });
+      const url = cutoffKey
+        ? `/api/unified/payroll-run-v2?cutoff=${encodeURIComponent(cutoffKey)}`
+        : "/api/unified/payroll-run-v2";
+
+      const res = await fetch(url, { cache: "no-store" });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
         throw new Error(json?.error || "Failed to load overall employee list");
       }
-      setData(json as PayrollRunV2EmployeesResponse);
+      const typed = json as PayrollRunV2EmployeesResponse;
+      setData(typed);
+      setSelectedCutoffKey(typed.selected_cutoff_key ?? "");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to load employees");
     } finally {
@@ -86,28 +142,55 @@ export default function UnifiedPayrollRunV2Module() {
   }, []);
 
   useEffect(() => {
-    void loadEmployees(false);
-  }, [loadEmployees]);
+    void loadData(null, false);
+  }, [loadData]);
 
+  const cutoffs = useMemo(() => data?.cutoffs ?? [], [data?.cutoffs]);
   const rows: PayrollRunV2EmployeeRow[] = useMemo(() => data?.rows ?? [], [data?.rows]);
   const companies = useMemo(() => data?.companies ?? [], [data?.companies]);
-  const summary = data?.summary;
+
+  const selectedCutoff = useMemo(
+    () => cutoffs.find((c) => c.key === selectedCutoffKey) ?? null,
+    [cutoffs, selectedCutoffKey]
+  );
+
+  const onHoldCount = useMemo(() => rows.filter((r) => r.on_hold).length, [rows]);
+  const includedCount = rows.length - onHoldCount;
+
+  const activeMonthlySalary = useMemo(
+    () =>
+      Math.round(
+        rows.filter((r) => !r.on_hold).reduce((sum, r) => sum + r.monthly_salary, 0) * 100
+      ) / 100,
+    [rows]
+  );
+
+  const totalMonthlySalary = useMemo(
+    () => Math.round(rows.reduce((sum, r) => sum + r.monthly_salary, 0) * 100) / 100,
+    [rows]
+  );
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
-      (r) =>
+    return rows.filter((r) => {
+      if (holdFilter === "INCLUDED" && r.on_hold) return false;
+      if (holdFilter === "ON_HOLD" && !r.on_hold) return false;
+      if (!q) return true;
+      return (
         r.employee_name.toLowerCase().includes(q) ||
         r.company_name.toLowerCase().includes(q) ||
         r.department_name.toLowerCase().includes(q) ||
-        r.position.toLowerCase().includes(q)
-    );
-  }, [rows, search]);
+        r.position.toLowerCase().includes(q) ||
+        (r.hold_reason || "").toLowerCase().includes(q)
+      );
+    });
+  }, [rows, search, holdFilter]);
 
   const filteredMonthlyTotal = useMemo(
     () =>
-      Math.round(filteredRows.reduce((sum, r) => sum + r.monthly_salary, 0) * 100) / 100,
+      Math.round(
+        filteredRows.filter((r) => !r.on_hold).reduce((sum, r) => sum + r.monthly_salary, 0) * 100
+      ) / 100,
     [filteredRows]
   );
 
@@ -119,9 +202,104 @@ export default function UnifiedPayrollRunV2Module() {
     return filteredRows.slice(start, start + PAGE_SIZE);
   }, [filteredRows, safePage]);
 
+  const handleSelectCutoff = (cutoffKey: string) => {
+    setCutoffPopoverOpen(false);
+    if (cutoffKey === selectedCutoffKey) return;
+    setSelectedCutoffKey(cutoffKey);
+    setPage(1);
+    void loadData(cutoffKey, true);
+  };
+
   const handleSearchChange = (value: string) => {
     setSearch(value);
     setPage(1);
+  };
+
+  const handleFilterChange = (next: "ALL" | "INCLUDED" | "ON_HOLD") => {
+    setHoldFilter(next);
+    setPage(1);
+  };
+
+  const getCurrentActorName = (): string | undefined => {
+    const logged = getLoggedUser() as {
+      user_fname?: string;
+      user_lname?: string;
+      name?: string;
+      email?: string;
+    } | null;
+    if (!logged) return undefined;
+    const combined = [logged.user_fname, logged.user_lname].filter(Boolean).join(" ").trim();
+    return combined || logged.name || logged.email || undefined;
+  };
+
+  const openHoldDialog = (row: PayrollRunV2EmployeeRow) => {
+    if (!selectedCutoffKey) {
+      toast.error("Please select a cutoff first before holding an employee.");
+      return;
+    }
+    setHoldReason("");
+    setHoldDialogTarget(row);
+  };
+
+  const persistHoldChange = async (
+    row: PayrollRunV2EmployeeRow,
+    onHold: boolean,
+    reason?: string
+  ) => {
+    if (!selectedCutoffKey) {
+      toast.error("Please select a cutoff first.");
+      return;
+    }
+
+    setTogglingRowKey(row.row_key);
+    try {
+      const res = await fetch("/api/unified/payroll-run-v2/hold", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          company_id: row.company_id,
+          user_id: row.user_id,
+          cutoff_key: selectedCutoffKey,
+          on_hold: onHold,
+          reason: onHold ? (reason || "").trim() : undefined,
+          held_by: onHold ? getCurrentActorName() : undefined,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Failed to update hold status");
+      }
+
+      setData((prev) => {
+        if (!prev) return prev;
+        const nextRows = prev.rows.map((r) =>
+          r.row_key === row.row_key
+            ? {
+                ...r,
+                on_hold: onHold,
+                hold_reason: onHold ? json.hold?.reason ?? (reason || "").trim() : null,
+                held_at: onHold ? json.hold?.held_at ?? new Date().toISOString() : null,
+                held_by: onHold ? json.hold?.held_by ?? null : null,
+              }
+            : r
+        );
+        return { ...prev, rows: nextRows };
+      });
+
+      toast.success(
+        onHold
+          ? `${row.employee_name} placed on hold for this cutoff.`
+          : `Hold removed for ${row.employee_name}.`
+      );
+      if (onHold) {
+        setHoldDialogTarget(null);
+        setHoldReason("");
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update hold status");
+    } finally {
+      setTogglingRowKey(null);
+    }
   };
 
   return (
@@ -151,7 +329,7 @@ export default function UnifiedPayrollRunV2Module() {
           <div className="flex flex-wrap items-center gap-2">
             {data?.generated_at && (
               <span className="text-xs text-muted-foreground mr-1">
-                Synced {formatDateSafe(data.generated_at)}
+                Synced {formatDateSafe(data.generated_at, "MMM dd, yyyy • hh:mm a")}
               </span>
             )}
             <Button
@@ -160,7 +338,7 @@ export default function UnifiedPayrollRunV2Module() {
               size="sm"
               className="h-9 gap-1.5"
               disabled={loading || refreshing}
-              onClick={() => void loadEmployees(true)}
+              onClick={() => void loadData(selectedCutoffKey || null, true)}
             >
               <RefreshCw className={cn("h-4 w-4", (loading || refreshing) && "animate-spin")} />
               Refresh
@@ -170,13 +348,109 @@ export default function UnifiedPayrollRunV2Module() {
 
         <Separator />
 
+        {/* Cutoff Selection Bar */}
+        <Card className="rounded-2xl border shadow-xs">
+          <CardContent className="p-4 sm:p-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-primary" />
+                <span className="text-sm font-semibold text-foreground">Payroll Cutoff Period</span>
+                {selectedCutoff?.payout_date && (
+                  <Badge variant="outline" className="text-[11px] font-normal">
+                    Payout: {formatDateSafe(selectedCutoff.payout_date, "MMM dd, yyyy")}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Select the cutoff period for this overall run. Employee holds are saved per cutoff.
+              </p>
+            </div>
+
+            <div className="w-full md:w-[340px]">
+              {loading && cutoffs.length === 0 ? (
+                <Skeleton className="h-10 w-full rounded-xl" />
+              ) : (
+                <Popover open={cutoffPopoverOpen} onOpenChange={setCutoffPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={loading || cutoffs.length === 0}
+                      className={cn(
+                        "h-10 w-full justify-between rounded-xl px-3 text-left font-normal",
+                        !selectedCutoff && "text-muted-foreground"
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="truncate text-sm">
+                          {selectedCutoff
+                            ? formatCutoffLabel(selectedCutoff)
+                            : "No cutoff configured"}
+                        </span>
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[340px] p-0" align="end">
+                    <Command>
+                      <CommandInput placeholder="Search cutoff period..." />
+                      <CommandList>
+                        <CommandEmpty>No cutoff found.</CommandEmpty>
+                        <CommandGroup heading="Available Cutoffs">
+                          {cutoffs.map((c) => {
+                            const isSelected = c.key === selectedCutoffKey;
+                            const label = formatCutoffLabel(c);
+                            return (
+                              <CommandItem
+                                key={c.key}
+                                value={`${label} ${c.start_date} ${c.end_date}`}
+                                onSelect={() => handleSelectCutoff(c.key)}
+                                className="flex items-start gap-2"
+                              >
+                                <span
+                                  className={cn(
+                                    "mt-0.5 inline-flex h-4 w-4 items-center justify-center rounded border",
+                                    isSelected
+                                      ? "bg-primary text-primary-foreground border-primary"
+                                      : "bg-background"
+                                  )}
+                                >
+                                  <Check
+                                    className={cn(
+                                      "h-3 w-3",
+                                      isSelected ? "opacity-100" : "opacity-0"
+                                    )}
+                                  />
+                                </span>
+                                <div className="flex min-w-0 flex-1 flex-col">
+                                  <span className="truncate text-sm font-medium">{label}</span>
+                                  {c.payout_date && (
+                                    <span className="text-[11px] text-muted-foreground">
+                                      Payout: {formatDateSafe(c.payout_date, "MMM dd, yyyy")}
+                                    </span>
+                                  )}
+                                </div>
+                              </CommandItem>
+                            );
+                          })}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Summary KPI Strip */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="rounded-2xl border shadow-xs">
             <CardContent className="p-5">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Total Employees
+                  Included Employees
                 </span>
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600">
                   <Users className="h-4 w-4" />
@@ -186,11 +460,43 @@ export default function UnifiedPayrollRunV2Module() {
                 <Skeleton className="mt-3 h-8 w-24" />
               ) : (
                 <div className="mt-2 text-2xl font-bold tracking-tight">
-                  {(summary?.total_employees ?? 0).toLocaleString()}
+                  {includedCount.toLocaleString()}
                 </div>
               )}
               <p className="mt-1 text-xs text-muted-foreground">
-                Active payroll employees across all companies
+                Out of {rows.length.toLocaleString()} total payroll employees
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl border shadow-xs">
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  On Hold
+                </span>
+                <div
+                  className={cn(
+                    "flex h-9 w-9 items-center justify-center rounded-xl",
+                    onHoldCount > 0
+                      ? "bg-amber-500/15 text-amber-600"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  <PauseCircle className="h-4 w-4" />
+                </div>
+              </div>
+              {loading ? (
+                <Skeleton className="mt-3 h-8 w-16" />
+              ) : (
+                <div className="mt-2 text-2xl font-bold tracking-tight">
+                  {onHoldCount.toLocaleString()}
+                </div>
+              )}
+              <p className="mt-1 text-xs text-muted-foreground">
+                {onHoldCount > 0
+                  ? "Excluded from this cutoff run"
+                  : "No employees on hold"}
               </p>
             </CardContent>
           </Card>
@@ -209,7 +515,7 @@ export default function UnifiedPayrollRunV2Module() {
                 <Skeleton className="mt-3 h-8 w-20" />
               ) : (
                 <div className="mt-2 text-2xl font-bold tracking-tight">
-                  {summary?.online_companies ?? 0} / {summary?.total_companies ?? 0}
+                  {data?.summary.online_companies ?? 0} / {data?.summary.total_companies ?? 0}
                 </div>
               )}
               <p className="mt-1 text-xs text-muted-foreground">
@@ -222,7 +528,7 @@ export default function UnifiedPayrollRunV2Module() {
             <CardContent className="p-5">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Total Monthly Salary
+                  Active Monthly Salary
                 </span>
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
                   <PhilippinePeso className="h-4 w-4" />
@@ -232,11 +538,13 @@ export default function UnifiedPayrollRunV2Module() {
                 <Skeleton className="mt-3 h-8 w-36" />
               ) : (
                 <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
-                  {formatPeso(summary?.total_monthly_salary ?? 0)}
+                  {formatPeso(activeMonthlySalary)}
                 </div>
               )}
-              <p className="mt-1 text-xs text-muted-foreground">
-                Combined monthly base across all entities
+              <p className="mt-1 text-xs text-muted-foreground truncate">
+                {onHoldCount > 0
+                  ? `Gross all: ${formatPeso(totalMonthlySalary)}`
+                  : "Combined monthly base across all entities"}
               </p>
             </CardContent>
           </Card>
@@ -275,7 +583,7 @@ export default function UnifiedPayrollRunV2Module() {
 
         {/* Overall Employee List Table */}
         <Card className="rounded-2xl border shadow-xs">
-          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-4">
+          <CardHeader className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between pb-4">
             <div>
               <CardTitle className="text-base font-semibold">Employee List</CardTitle>
               <CardDescription>
@@ -287,14 +595,46 @@ export default function UnifiedPayrollRunV2Module() {
               </CardDescription>
             </div>
 
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search name, company, department, position..."
-                value={search}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                className="pl-9 h-9"
-              />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={holdFilter === "ALL" ? "default" : "ghost"}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => handleFilterChange("ALL")}
+                >
+                  All ({rows.length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={holdFilter === "INCLUDED" ? "default" : "ghost"}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => handleFilterChange("INCLUDED")}
+                >
+                  Included ({includedCount})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={holdFilter === "ON_HOLD" ? "default" : "ghost"}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => handleFilterChange("ON_HOLD")}
+                >
+                  On Hold ({onHoldCount})
+                </Button>
+              </div>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search name, company, dept, position..."
+                  value={search}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  className="pl-9 h-9"
+                />
+              </div>
             </div>
           </CardHeader>
 
@@ -303,12 +643,14 @@ export default function UnifiedPayrollRunV2Module() {
               <Table>
                 <TableHeader className="bg-muted/40">
                   <TableRow>
-                    <TableHead className="w-14">#</TableHead>
-                    <TableHead className="min-w-[240px]">Employee Name</TableHead>
-                    <TableHead className="min-w-[190px]">Company</TableHead>
-                    <TableHead className="min-w-[170px]">Department</TableHead>
-                    <TableHead className="min-w-[170px]">Position</TableHead>
-                    <TableHead className="min-w-[150px] text-right">Monthly Salary</TableHead>
+                    <TableHead className="w-12">#</TableHead>
+                    <TableHead className="min-w-[230px]">Employee Name</TableHead>
+                    <TableHead className="min-w-[180px]">Company</TableHead>
+                    <TableHead className="min-w-[160px]">Department</TableHead>
+                    <TableHead className="min-w-[160px]">Position</TableHead>
+                    <TableHead className="min-w-[140px] text-right">Monthly Salary</TableHead>
+                    <TableHead className="min-w-[120px]">Status</TableHead>
+                    <TableHead className="min-w-[120px] text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -321,49 +663,145 @@ export default function UnifiedPayrollRunV2Module() {
                         <TableCell><Skeleton className="h-4 w-28" /></TableCell>
                         <TableCell><Skeleton className="h-4 w-28" /></TableCell>
                         <TableCell className="text-right"><Skeleton className="h-4 w-24 ml-auto" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-16" /></TableCell>
+                        <TableCell className="text-right"><Skeleton className="h-8 w-20 ml-auto" /></TableCell>
                       </TableRow>
                     ))
                   ) : paginatedRows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                        {search.trim()
-                          ? "No employees match your search."
+                      <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
+                        {search.trim() || holdFilter !== "ALL"
+                          ? "No employees match your current filter."
                           : "No active employees found across connected companies."}
                       </TableCell>
                     </TableRow>
                   ) : (
-                    paginatedRows.map((row, index) => (
-                      <TableRow key={row.row_key}>
-                        <TableCell className="text-xs text-muted-foreground tabular-nums">
-                          {(safePage - 1) * PAGE_SIZE + index + 1}
-                        </TableCell>
-                        <TableCell className="font-semibold text-foreground">
-                          {row.employee_name}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="h-2.5 w-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: row.company_color }}
-                            />
-                            <span className="text-sm text-foreground">{row.company_name}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {row.department_name}
-                        </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {row.position}
-                        </TableCell>
-                        <TableCell className="text-right font-mono font-semibold tabular-nums">
-                          {row.monthly_salary > 0 ? (
-                            formatPeso(row.monthly_salary)
-                          ) : (
-                            <span className="text-xs font-normal text-muted-foreground">₱0.00</span>
+                    paginatedRows.map((row, index) => {
+                      const isToggling = togglingRowKey === row.row_key;
+                      const holdTooltip = row.on_hold
+                        ? [
+                            row.hold_reason ? `Reason: ${row.hold_reason}` : null,
+                            row.held_by ? `Held by: ${row.held_by}` : null,
+                            row.held_at
+                              ? `Held at: ${formatDateSafe(row.held_at, "MMM dd, yyyy • hh:mm a")}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join("\n")
+                        : undefined;
+
+                      return (
+                        <TableRow
+                          key={row.row_key}
+                          className={cn(
+                            row.on_hold && "bg-amber-500/[0.06] hover:bg-amber-500/[0.09]"
                           )}
-                        </TableCell>
-                      </TableRow>
-                    ))
+                        >
+                          <TableCell className="text-xs text-muted-foreground tabular-nums">
+                            {(safePage - 1) * PAGE_SIZE + index + 1}
+                          </TableCell>
+                          <TableCell>
+                            <div
+                              className={cn(
+                                "font-semibold",
+                                row.on_hold
+                                  ? "text-muted-foreground line-through decoration-amber-500/60"
+                                  : "text-foreground"
+                              )}
+                            >
+                              {row.employee_name}
+                            </div>
+                            {row.on_hold && row.hold_reason && (
+                              <div className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5 line-clamp-1">
+                                Hold reason: {row.hold_reason}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: row.company_color }}
+                              />
+                              <span className="text-sm text-foreground">{row.company_name}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {row.department_name}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {row.position}
+                          </TableCell>
+                          <TableCell
+                            className={cn(
+                              "text-right font-mono font-semibold tabular-nums",
+                              row.on_hold && "text-muted-foreground"
+                            )}
+                          >
+                            {row.monthly_salary > 0 ? (
+                              formatPeso(row.monthly_salary)
+                            ) : (
+                              <span className="text-xs font-normal text-muted-foreground">
+                                ₱0.00
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {row.on_hold ? (
+                              <Badge
+                                variant="outline"
+                                title={holdTooltip}
+                                className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[11px] font-medium"
+                              >
+                                On Hold
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[11px] font-medium"
+                              >
+                                Included
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {row.on_hold ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-1.5 text-xs border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400"
+                                disabled={isToggling || !selectedCutoffKey}
+                                onClick={() => void persistHoldChange(row, false)}
+                              >
+                                {isToggling ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <PlayCircle className="h-3.5 w-3.5" />
+                                )}
+                                Release
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-1.5 text-xs border-amber-500/30 text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
+                                disabled={isToggling || !selectedCutoffKey}
+                                onClick={() => openHoldDialog(row)}
+                              >
+                                {isToggling ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <PauseCircle className="h-3.5 w-3.5" />
+                                )}
+                                Hold
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>
@@ -382,7 +820,7 @@ export default function UnifiedPayrollRunV2Module() {
                   <span className="font-semibold text-foreground">
                     {filteredRows.length.toLocaleString()}
                   </span>{" "}
-                  • Filtered Monthly Total:{" "}
+                  • Active Filtered Monthly Total:{" "}
                   <span className="font-mono font-semibold text-foreground">
                     {formatPeso(filteredMonthlyTotal)}
                   </span>
@@ -422,6 +860,87 @@ export default function UnifiedPayrollRunV2Module() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Hold Reason Dialog */}
+      <Dialog
+        open={holdDialogTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && togglingRowKey === null) {
+            setHoldDialogTarget(null);
+            setHoldReason("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PauseCircle className="h-5 w-5 text-amber-600" />
+              Put Employee on Hold
+            </DialogTitle>
+            <DialogDescription>
+              {holdDialogTarget
+                ? `Hold ${holdDialogTarget.employee_name} (${holdDialogTarget.company_name}) for ${
+                    selectedCutoff ? formatCutoffLabel(selectedCutoff) : "this cutoff"
+                  }. Held employees are excluded from the cutoff payroll totals.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2 py-2">
+            <Label htmlFor="v2-hold-reason">Reason for Hold *</Label>
+            <Input
+              id="v2-hold-reason"
+              value={holdReason}
+              onChange={(e) => setHoldReason(e.target.value)}
+              placeholder="e.g. Pending attendance verification or clearance"
+              autoFocus
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  holdDialogTarget &&
+                  holdReason.trim() &&
+                  togglingRowKey === null
+                ) {
+                  e.preventDefault();
+                  void persistHoldChange(holdDialogTarget, true, holdReason);
+                }
+              }}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={togglingRowKey !== null}
+              onClick={() => {
+                setHoldDialogTarget(null);
+                setHoldReason("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!holdReason.trim() || togglingRowKey !== null || !holdDialogTarget}
+              onClick={() => {
+                if (holdDialogTarget) {
+                  void persistHoldChange(holdDialogTarget, true, holdReason);
+                }
+              }}
+            >
+              {togglingRowKey !== null ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Confirm Hold"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }
