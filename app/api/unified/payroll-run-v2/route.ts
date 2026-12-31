@@ -55,6 +55,23 @@ function formatLastFirstMiddle(
   return `Employee #${fallbackId}`;
 }
 
+export interface PayrollRunV2HoldRecord {
+  reason: string;
+  held_at: string;
+  held_by?: string | null;
+}
+
+export interface PayrollRunV2CutoffOption {
+  key: string;
+  start_date: string;
+  end_date: string;
+  cutoff_type: string | null;
+  payout_date: string | null;
+  month: number | null;
+  year: number | null;
+  company_cutoff_ids: Record<string, number>;
+}
+
 export interface PayrollRunV2EmployeeRow {
   row_key: string;
   company_id: string;
@@ -73,6 +90,10 @@ export interface PayrollRunV2EmployeeRow {
   working_days_per_month: number;
   payment_method: "BANK" | "CASH";
   rate_source: "WAGE_PROFILE" | "LATEST_PAYROLL" | "NONE";
+  on_hold: boolean;
+  hold_reason: string | null;
+  held_at: string | null;
+  held_by: string | null;
 }
 
 export interface PayrollRunV2CompanyStatus {
@@ -86,24 +107,46 @@ export interface PayrollRunV2CompanyStatus {
 
 export interface PayrollRunV2EmployeesResponse {
   generated_at: string;
+  selected_cutoff_key: string | null;
+  cutoffs: PayrollRunV2CutoffOption[];
   summary: {
     total_employees: number;
+    active_employees: number;
+    on_hold_count: number;
     online_companies: number;
     total_companies: number;
     total_monthly_salary: number;
+    active_monthly_salary: number;
   };
   companies: PayrollRunV2CompanyStatus[];
   rows: PayrollRunV2EmployeeRow[];
 }
 
-async function fetchCompanyEmployees(company: CompanyConfig, req: NextRequest) {
+function parseHoldMap(raw: unknown): Record<string, PayrollRunV2HoldRecord> {
+  if (!raw) return {};
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, PayrollRunV2HoldRecord>;
+    }
+  } catch {
+    // ignore malformed json
+  }
+  return {};
+}
+
+async function fetchCompanyData(
+  company: CompanyConfig,
+  req: NextRequest,
+  requestedCutoffKey: string | null
+) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
     const headers = buildForwardHeaders(req, company, { forceServiceToken: true });
 
-    const [resUsers, resDepts, resWages, resExcluded] = await Promise.all([
+    const [resUsers, resDepts, resWages, resCutoffs, resSettings] = await Promise.all([
       fetch(
         joinUrl(
           company.apiBase,
@@ -128,7 +171,14 @@ async function fetchCompanyEmployees(company: CompanyConfig, req: NextRequest) {
       fetch(
         joinUrl(
           company.apiBase,
-          `/items/general_setting?filter[setting_key][_eq]=${encodeURIComponent(PAYROLL_EXCLUDED_DEPARTMENTS_KEY)}&limit=1&fields=setting_value`
+          "/items/cutoff_settings?sort=-start_date&limit=30&fields=id,start_date,end_date,cutoff_type,payout_date,month,year"
+        ),
+        { headers, cache: "no-store", signal: controller.signal }
+      ).catch(() => null),
+      fetch(
+        joinUrl(
+          company.apiBase,
+          "/items/general_setting?limit=250&filter[setting_key][_starts_with]=payroll_&fields=setting_key,setting_value"
         ),
         { headers, cache: "no-store", signal: controller.signal }
       ).catch(() => null),
@@ -138,18 +188,57 @@ async function fetchCompanyEmployees(company: CompanyConfig, req: NextRequest) {
       throw new Error(`Users API returned HTTP ${resUsers.status}`);
     }
 
-    const [jUsers, jDepts, jWages, jExcluded] = await Promise.all([
+    const [jUsers, jDepts, jWages, jCutoffs, jSettings] = await Promise.all([
       resUsers.json().catch(() => null),
       resDepts.ok ? resDepts.json().catch(() => null) : Promise.resolve(null),
       resWages.ok ? resWages.json().catch(() => null) : Promise.resolve(null),
-      resExcluded && resExcluded.ok ? resExcluded.json().catch(() => null) : Promise.resolve(null),
+      resCutoffs && resCutoffs.ok ? resCutoffs.json().catch(() => null) : Promise.resolve(null),
+      resSettings && resSettings.ok ? resSettings.json().catch(() => null) : Promise.resolve(null),
     ]);
 
     const users = pickArray(jUsers);
     const depts = pickArray(jDepts);
     const wages = pickArray(jWages);
-    const excludedRows = pickArray(jExcluded);
-    const excludedDeptIds = parseExcludedDepartmentIds(excludedRows[0]?.setting_value);
+    const rawCutoffs = pickArray(jCutoffs);
+    const settingsRows = pickArray(jSettings);
+
+    const settingsMap = new Map<string, string>();
+    for (const s of settingsRows) {
+      const k = String(s.setting_key ?? "").trim();
+      if (k) settingsMap.set(k, String(s.setting_value ?? ""));
+    }
+
+    const excludedDeptIds = parseExcludedDepartmentIds(
+      settingsMap.get(PAYROLL_EXCLUDED_DEPARTMENTS_KEY)
+    );
+
+    const companyCutoffs = rawCutoffs
+      .map((c) => {
+        const start = c.start_date ? String(c.start_date).slice(0, 10) : "";
+        const end = c.end_date ? String(c.end_date).slice(0, 10) : "";
+        const id = toNum(c.id);
+        if (!start || !end || !id) return null;
+        return {
+          key: `${start}_${end}`,
+          id,
+          start_date: start,
+          end_date: end,
+          cutoff_type: c.cutoff_type ? String(c.cutoff_type) : null,
+          payout_date: c.payout_date ? String(c.payout_date).slice(0, 10) : null,
+          month: c.month != null ? toNum(c.month) : null,
+          year: c.year != null ? toNum(c.year) : null,
+        };
+      })
+      .filter((c): c is NonNullable<typeof c> => c !== null);
+
+    // Map all saved V2 hold maps by cutoff key for this company
+    const holdsByCutoffKey: Record<string, Record<string, PayrollRunV2HoldRecord>> = {};
+    for (const [k, v] of settingsMap.entries()) {
+      if (k.startsWith("payroll_v2_holds_")) {
+        const ck = k.slice("payroll_v2_holds_".length);
+        holdsByCutoffKey[ck] = parseHoldMap(v);
+      }
+    }
 
     const deptMap = new Map<number, string>();
     for (const d of depts) {
@@ -227,7 +316,8 @@ async function fetchCompanyEmployees(company: CompanyConfig, req: NextRequest) {
       }
     }
 
-    const rows: PayrollRunV2EmployeeRow[] = [];
+    const rows: Omit<PayrollRunV2EmployeeRow, "on_hold" | "hold_reason" | "held_at" | "held_by">[] =
+      [];
 
     for (const u of users) {
       const uid = toNum(u.user_id ?? u.id);
@@ -302,6 +392,9 @@ async function fetchCompanyEmployees(company: CompanyConfig, req: NextRequest) {
         employee_count: rows.length,
         error: null,
       } satisfies PayrollRunV2CompanyStatus,
+      cutoffs: companyCutoffs,
+      holdsByCutoffKey,
+      requestedCutoffKey,
       rows,
     };
   } catch (err) {
@@ -314,7 +407,22 @@ async function fetchCompanyEmployees(company: CompanyConfig, req: NextRequest) {
         employee_count: 0,
         error: err instanceof Error ? err.message : String(err),
       } satisfies PayrollRunV2CompanyStatus,
-      rows: [] as PayrollRunV2EmployeeRow[],
+      cutoffs: [] as Array<{
+        key: string;
+        id: number;
+        start_date: string;
+        end_date: string;
+        cutoff_type: string | null;
+        payout_date: string | null;
+        month: number | null;
+        year: number | null;
+      }>,
+      holdsByCutoffKey: {} as Record<string, Record<string, PayrollRunV2HoldRecord>>,
+      requestedCutoffKey,
+      rows: [] as Omit<
+        PayrollRunV2EmployeeRow,
+        "on_hold" | "hold_reason" | "held_at" | "held_by"
+      >[],
     };
   } finally {
     clearTimeout(timeout);
@@ -323,13 +431,64 @@ async function fetchCompanyEmployees(company: CompanyConfig, req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    const { searchParams } = new URL(req.url);
+    const requestedCutoffKey = searchParams.get("cutoff")?.trim() || null;
+
     const targetCompanies = COMPANIES.filter((c) => Boolean(c.apiBase));
     const results = await Promise.all(
-      targetCompanies.map((company) => fetchCompanyEmployees(company, req))
+      targetCompanies.map((company) => fetchCompanyData(company, req, requestedCutoffKey))
     );
 
+    // Consolidate cutoffs across all companies by start_date_end_date
+    const cutoffMap = new Map<string, PayrollRunV2CutoffOption>();
+    for (const res of results) {
+      for (const c of res.cutoffs) {
+        const existing = cutoffMap.get(c.key);
+        if (existing) {
+          existing.company_cutoff_ids[res.status.company_id] = c.id;
+          if (!existing.cutoff_type && c.cutoff_type) existing.cutoff_type = c.cutoff_type;
+          if (!existing.payout_date && c.payout_date) existing.payout_date = c.payout_date;
+        } else {
+          cutoffMap.set(c.key, {
+            key: c.key,
+            start_date: c.start_date,
+            end_date: c.end_date,
+            cutoff_type: c.cutoff_type,
+            payout_date: c.payout_date,
+            month: c.month,
+            year: c.year,
+            company_cutoff_ids: { [res.status.company_id]: c.id },
+          });
+        }
+      }
+    }
+
+    const cutoffs = Array.from(cutoffMap.values()).sort((a, b) =>
+      b.start_date.localeCompare(a.start_date)
+    );
+
+    const selectedCutoffKey =
+      requestedCutoffKey && cutoffMap.has(requestedCutoffKey)
+        ? requestedCutoffKey
+        : cutoffs[0]?.key ?? null;
+
     const companies = results.map((r) => r.status);
-    const rows = results.flatMap((r) => r.rows);
+    const rows: PayrollRunV2EmployeeRow[] = results.flatMap((res) => {
+      const holdMap =
+        selectedCutoffKey && res.holdsByCutoffKey[selectedCutoffKey]
+          ? res.holdsByCutoffKey[selectedCutoffKey]
+          : {};
+      return res.rows.map((row) => {
+        const holdInfo = holdMap[String(row.user_id)];
+        return {
+          ...row,
+          on_hold: Boolean(holdInfo),
+          hold_reason: holdInfo?.reason ?? null,
+          held_at: holdInfo?.held_at ?? null,
+          held_by: holdInfo?.held_by ?? null,
+        };
+      });
+    });
 
     // Sort globally by Last Name, First Name, Middle Name, then Company
     rows.sort((a, b) => {
@@ -340,16 +499,26 @@ export async function GET(req: NextRequest) {
       return a.company_name.localeCompare(b.company_name, undefined, { sensitivity: "base" });
     });
 
+    const onHoldCount = rows.filter((r) => r.on_hold).length;
     const totalMonthlySalary =
       Math.round(rows.reduce((sum, r) => sum + r.monthly_salary, 0) * 100) / 100;
+    const activeMonthlySalary =
+      Math.round(
+        rows.filter((r) => !r.on_hold).reduce((sum, r) => sum + r.monthly_salary, 0) * 100
+      ) / 100;
 
     const payload: PayrollRunV2EmployeesResponse = {
       generated_at: new Date().toISOString(),
+      selected_cutoff_key: selectedCutoffKey,
+      cutoffs,
       summary: {
         total_employees: rows.length,
+        active_employees: rows.length - onHoldCount,
+        on_hold_count: onHoldCount,
         online_companies: companies.filter((c) => c.ok).length,
         total_companies: companies.length,
         total_monthly_salary: totalMonthlySalary,
+        active_monthly_salary: activeMonthlySalary,
       },
       companies,
       rows,
