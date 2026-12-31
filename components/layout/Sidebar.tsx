@@ -139,6 +139,11 @@ function Sidebar() {
               icon: <Calculator size={18} />,
             },
             {
+              title: "Payroll Run V2",
+              href: `/unified/payroll-run-v2/${userId}`,
+              icon: <Calculator size={18} />,
+            },
+            {
               title: "Payroll Checking",
               href: `/unified/payroll-checking/${userId}`,
               icon: <FileSearch size={18} />,

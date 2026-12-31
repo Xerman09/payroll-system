@@ -53,6 +53,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Approvals & Dispatch",
   },
   {
+    title: "Payroll Run V2",
+    description: "Overall consolidated payroll run across all companies and departments.",
+    href: "/unified/payroll-run-v2",
+    icon: Calculator,
+    accent: "text-emerald-600 bg-emerald-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
     title: "Payroll Checking",
     description: "Review, verify, hold, or reject submitted payroll runs per company.",
     href: "/unified/payroll-checking",
