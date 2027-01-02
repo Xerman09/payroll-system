@@ -163,6 +163,11 @@ function Sidebar() {
               href: `/unified/benefits/${userId}`,
               icon: <HandCoins size={18} />,
             },
+            {
+              title: "COOP",
+              href: `/unified/coop/${userId}`,
+              icon: <PiggyBank size={18} />,
+            },
           ],
         },
         {
