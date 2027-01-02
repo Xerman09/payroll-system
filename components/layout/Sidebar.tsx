@@ -198,6 +198,11 @@ function Sidebar() {
               href: `/unified/payslip-dispatch/${userId}`,
               icon: <Send size={18} />,
             },
+            {
+              title: "Payroll Records",
+              href: `/unified/payroll-records/${userId}`,
+              icon: <Folders size={18} />,
+            },
           ],
         },
         {
