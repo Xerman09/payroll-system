@@ -770,10 +770,8 @@ export default function UnifiedPayrollRunV2Module() {
                   <TableRow>
                     <TableHead className="w-12">#</TableHead>
                     <TableHead className="min-w-[130px]">Hold</TableHead>
-                    <TableHead className="min-w-[230px]">Employee Name</TableHead>
-                    <TableHead className="min-w-[180px]">Company</TableHead>
-                    <TableHead className="min-w-[160px]">Department</TableHead>
-                    <TableHead className="min-w-[160px]">Position</TableHead>
+                    <TableHead className="min-w-[220px]">Employee Name</TableHead>
+                    <TableHead className="min-w-[230px]">Company / Dept / Position</TableHead>
                     <TableHead className="min-w-[130px] text-right">Monthly Salary</TableHead>
                     <TableHead className="min-w-[120px] text-right">Cutoff</TableHead>
                     <TableHead className="min-w-[120px] text-right">Daily</TableHead>
@@ -788,9 +786,7 @@ export default function UnifiedPayrollRunV2Module() {
                         <TableCell><Skeleton className="h-4 w-8" /></TableCell>
                         <TableCell><Skeleton className="h-5 w-20" /></TableCell>
                         <TableCell><Skeleton className="h-4 w-44" /></TableCell>
-                        <TableCell><Skeleton className="h-4 w-36" /></TableCell>
-                        <TableCell><Skeleton className="h-4 w-28" /></TableCell>
-                        <TableCell><Skeleton className="h-4 w-28" /></TableCell>
+                        <TableCell><Skeleton className="h-8 w-44" /></TableCell>
                         <TableCell className="text-right"><Skeleton className="h-4 w-24 ml-auto" /></TableCell>
                         <TableCell className="text-right"><Skeleton className="h-4 w-20 ml-auto" /></TableCell>
                         <TableCell className="text-right"><Skeleton className="h-4 w-20 ml-auto" /></TableCell>
@@ -800,7 +796,7 @@ export default function UnifiedPayrollRunV2Module() {
                     ))
                   ) : paginatedRows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="py-12 text-center text-sm text-muted-foreground">
+                      <TableCell colSpan={9} className="py-12 text-center text-sm text-muted-foreground">
                         {search.trim() || holdFilter !== "ALL"
                           ? "No employees match your current filter."
                           : "No active employees found across connected companies."}
@@ -876,19 +872,20 @@ export default function UnifiedPayrollRunV2Module() {
                             )}
                           </TableCell>
                           <TableCell>
-                            <div className="flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: row.company_color }}
-                              />
-                              <span className="text-sm text-foreground">{row.company_name}</span>
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: row.company_color }}
+                                />
+                                <span className="text-sm font-medium text-foreground">
+                                  {row.company_name}
+                                </span>
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {row.department_name} • {row.position}
+                              </div>
                             </div>
-                          </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {row.department_name}
-                          </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {row.position}
                           </TableCell>
                           <TableCell
                             className={cn(
