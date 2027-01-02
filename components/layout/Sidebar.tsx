@@ -209,6 +209,11 @@ function Sidebar() {
               icon: <ClipboardCheck size={18} />,
             },
             {
+              title: "Edit Attendance",
+              href: `/unified/edit-attendance/${userId}`,
+              icon: <Clock size={18} />,
+            },
+            {
               title: "Change Request Approval",
               href: `/unified/change-requests/${userId}`,
               icon: <FileSearch size={18} />,

@@ -288,7 +288,13 @@ function areTimesEqual(a: TimeFields, b: TimeFields): boolean {
   );
 }
 
-export function EditAttendanceModule() {
+export function EditAttendanceModule({
+  embedded = false,
+  companyName,
+}: {
+  embedded?: boolean;
+  companyName?: string;
+} = {}) {
   const [users, setUsers] = useState<EmployeeMeta[]>([]);
   const [departments, setDepartments] = useState<DepartmentMeta[]>([]);
   const [metaLoading, setMetaLoading] = useState(true);
@@ -1045,14 +1051,14 @@ export function EditAttendanceModule() {
     }
   };
 
-  return (
-    <DashboardLayout>
-      <div className="flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6">
+  const content = (
+    <>
+      <div className={embedded ? "flex-1 space-y-6 max-w-7xl mx-auto w-full px-2 sm:px-4 pb-8" : "flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6"}>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
           <div className="space-y-1">
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-              <Clock className="h-7 w-7 text-primary" />
-              Edit Employee Attendance
+            <h1 className={embedded ? "text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2" : "text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2"}>
+              <Clock className={embedded ? "h-6 w-6 text-primary" : "h-7 w-7 text-primary"} />
+              {companyName ? `${companyName} — Edit Employee Attendance` : "Edit Employee Attendance"}
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
               Directly edit exact employee attendance timestamps (Time In, Lunch, Break, Time Out) by employee or by date.
@@ -1935,6 +1941,10 @@ export function EditAttendanceModule() {
           </form>
         </DialogContent>
       </Dialog>
-    </DashboardLayout>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
