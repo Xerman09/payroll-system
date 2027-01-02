@@ -134,6 +134,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Approvals & Dispatch",
   },
   {
+    title: "Compensation Management",
+    description: "Manage employee wage profiles, daily/monthly rates, allowances, loans, and salary grades per company.",
+    href: "/unified/compensation",
+    icon: PhilippinePeso,
+    accent: "text-emerald-600 bg-emerald-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
     title: "System Settings",
     description: "Configure per-company payroll rates, special holiday policy, minimum wage, and workflow.",
     href: "/unified/settings",

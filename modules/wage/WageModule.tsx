@@ -21,7 +21,15 @@ import { SalaryGradeManagement } from "./components/SalaryGradeManagement";
 import { SalaryGradeRegistration } from "./components/SalaryGradeRegistration";
 import { getLoggedUser } from "@/lib/auth";
 
-export function WageModule({ initialTab }: { initialTab?: string } = {}) {
+export function WageModule({
+  initialTab,
+  embedded = false,
+  companyName,
+}: {
+  initialTab?: string;
+  embedded?: boolean;
+  companyName?: string;
+} = {}) {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => {
     const tabParam = searchParams?.get("tab") || initialTab;
@@ -456,15 +464,16 @@ export function WageModule({ initialTab }: { initialTab?: string } = {}) {
     }
   };
 
-  return (
-    <DashboardLayout>
-      <div className="space-y-6 font-sans">
+  const content = (
+    <>
+      <div className={embedded ? "space-y-6 font-sans px-2 sm:px-4 pb-8" : "space-y-6 font-sans"}>
         <div className="flex flex-col gap-1 px-1 max-w-7xl mx-auto w-full">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
+                {companyName ? `${companyName} — ` : ""}
                 {activeTab === "wage"
-                  ? "Wage Management"
+                  ? "Compensation Management"
                   : activeTab === "salary-grade-registration"
                   ? "Salary Grade Registration"
                   : "Salary Grade Management"}
@@ -625,8 +634,12 @@ export function WageModule({ initialTab }: { initialTab?: string } = {}) {
         onSave={saveWageData}
         salarySchedules={salarySchedules}
       />
-    </DashboardLayout>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
 
 export default WageModule;

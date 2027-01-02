@@ -148,6 +148,11 @@ function Sidebar() {
               href: `/unified/departments/${userId}`,
               icon: <Building2 size={18} />,
             },
+            {
+              title: "Compensation Management",
+              href: `/unified/compensation/${userId}`,
+              icon: <PhilippinePeso size={18} />,
+            },
           ],
         },
         {
