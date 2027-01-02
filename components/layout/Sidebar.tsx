@@ -257,6 +257,10 @@ function Sidebar() {
                   href: `/unified/payroll-report/${userId}`,
                 },
                 {
+                  title: "Overtime Report",
+                  href: `/unified/overtime-report/${userId}`,
+                },
+                {
                   title: "Employee Cutoff Summary",
                   href: `/unified/employee-cutoff/${userId}`,
                 },
