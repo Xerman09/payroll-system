@@ -12,6 +12,7 @@ import {
   Clock,
   FileSearch,
   FileText,
+  Folders,
   GraduationCap,
   HandCoins,
   Layers,
@@ -124,6 +125,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     href: "/unified/payslip-dispatch",
     icon: Send,
     accent: "text-cyan-600 bg-cyan-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Payroll Records",
+    description: "Inspect historical posted runs, top sheets, and bank/cash registers per company.",
+    href: "/unified/payroll-records",
+    icon: Folders,
+    accent: "text-blue-600 bg-blue-500/10",
     group: "Approvals & Dispatch",
   },
   {
