@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Eye,
   Loader2,
   PauseCircle,
   PhilippinePeso,
@@ -776,7 +777,7 @@ export default function UnifiedPayrollRunV2Module() {
                     <TableHead className="min-w-[120px] text-right">Cutoff</TableHead>
                     <TableHead className="min-w-[120px] text-right">Daily</TableHead>
                     <TableHead className="min-w-[115px] text-right">Per Hour</TableHead>
-                    <TableHead className="w-[100px] text-right">Action</TableHead>
+                    <TableHead className="w-16 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -944,11 +945,13 @@ export default function UnifiedPayrollRunV2Module() {
                             <Button
                               type="button"
                               variant="outline"
-                              size="sm"
-                              className="h-8"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="View Payroll Details"
+                              aria-label={`View payroll details for ${row.employee_name}`}
                               onClick={() => setActiveDetailsRowKey(row.row_key)}
                             >
-                              Details
+                              <Eye className="h-4 w-4" />
                             </Button>
                           </TableCell>
                         </TableRow>
