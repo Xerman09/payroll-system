@@ -253,6 +253,10 @@ function Sidebar() {
                   href: `/unified/payroll-status/${userId}`,
                 },
                 {
+                  title: "Payroll Report",
+                  href: `/unified/payroll-report/${userId}`,
+                },
+                {
                   title: "Employee Cutoff Summary",
                   href: `/unified/employee-cutoff/${userId}`,
                 },

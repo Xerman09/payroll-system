@@ -208,6 +208,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Unified Reports",
   },
   {
+    title: "Payroll Report",
+    description: "Generate and export detailed payroll summary reports per company.",
+    href: "/unified/payroll-report",
+    icon: FileText,
+    accent: "text-blue-600 bg-blue-500/10",
+    group: "Unified Reports",
+  },
+  {
     title: "Employee Cutoff Summary",
     description: "Consolidated cutoff earnings and deductions summary per employee.",
     href: "/unified/employee-cutoff",
