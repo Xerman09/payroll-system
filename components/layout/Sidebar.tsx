@@ -136,6 +136,21 @@ function Sidebar() {
           ],
         },
         {
+          panel: "Organization",
+          items: [
+            {
+              title: "User Management",
+              href: `/unified/users/${userId}`,
+              icon: <Users size={18} />,
+            },
+            {
+              title: "Department Management",
+              href: `/unified/departments/${userId}`,
+              icon: <Building2 size={18} />,
+            },
+          ],
+        },
+        {
           panel: "Payroll",
           items: [
             {
@@ -227,18 +242,8 @@ function Sidebar() {
           ],
         },
         {
-          panel: "Administration",
+          panel: "System",
           items: [
-            {
-              title: "User Management",
-              href: `/unified/users/${userId}`,
-              icon: <Users size={18} />,
-            },
-            {
-              title: "Department Management",
-              href: `/unified/departments/${userId}`,
-              icon: <Building2 size={18} />,
-            },
             {
               title: "Settings",
               href: `/unified/settings/${userId}`,
