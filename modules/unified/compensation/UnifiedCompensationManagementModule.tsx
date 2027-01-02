@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
-import { Building2, Loader2, PhilippinePeso } from "lucide-react";
+import { Building2, GraduationCap, Loader2, PhilippinePeso } from "lucide-react";
 import { toast } from "sonner";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,7 +30,13 @@ function setCompanyCookie(companyId: string) {
   document.cookie = `selected_company_id=${companyId}; expires=${date.toUTCString()}; path=/`;
 }
 
-export default function UnifiedCompensationManagementModule() {
+export default function UnifiedCompensationManagementModule({
+  initialTab,
+}: {
+  initialTab?: string;
+} = {}) {
+  const isSalaryGradeView =
+    initialTab === "salary-grade-registration" || initialTab === "salary-grade";
   const [entities, setEntities] = useState<EntityOption[]>([]);
   const [loadingEntities, setLoadingEntities] = useState(true);
   const [activeCompanyId, setActiveCompanyId] = useState<string>("");
@@ -78,7 +84,9 @@ export default function UnifiedCompensationManagementModule() {
     if (entity.id === activeCompanyId) return;
     setCompanyCookie(entity.id);
     setActiveCompanyId(entity.id);
-    toast.info(`Switched Compensation Management to ${entity.name}`);
+    toast.info(
+      `Switched ${isSalaryGradeView ? "Salary Grade Management" : "Compensation Management"} to ${entity.name}`
+    );
   };
 
   return (
@@ -90,12 +98,18 @@ export default function UnifiedCompensationManagementModule() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
-                  <PhilippinePeso className="h-5 w-5" />
+                  {isSalaryGradeView ? (
+                    <GraduationCap className="h-5 w-5" />
+                  ) : (
+                    <PhilippinePeso className="h-5 w-5" />
+                  )}
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-base font-bold tracking-tight">
-                      Unified Compensation Management
+                      {isSalaryGradeView
+                        ? "Unified Salary Grade Registration & Management"
+                        : "Unified Compensation Management"}
                     </h2>
                     {activeEntity && (
                       <Badge
@@ -112,7 +126,9 @@ export default function UnifiedCompensationManagementModule() {
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Select a company below to manage employee wage profiles, daily/monthly rates, allowances, loans, and salary grades.
+                    {isSalaryGradeView
+                      ? "Select a company below to register salary grades, manage grade steps, and maintain standardized salary schedules."
+                      : "Select a company below to manage employee wage profiles, daily/monthly rates, allowances, loans, and salary grades."}
                   </p>
                 </div>
               </div>
@@ -172,7 +188,8 @@ export default function UnifiedCompensationManagementModule() {
             }
           >
             <WageModule
-              key={activeCompanyId}
+              key={`${activeCompanyId}-${initialTab || "wage"}`}
+              initialTab={initialTab}
               embedded
               companyName={activeEntity?.name}
             />

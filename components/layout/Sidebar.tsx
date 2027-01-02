@@ -159,6 +159,11 @@ function Sidebar() {
               icon: <PhilippinePeso size={18} />,
             },
             {
+              title: "Salary Grade Registration",
+              href: `/unified/salary-grade-registration/${userId}`,
+              icon: <GraduationCap size={18} />,
+            },
+            {
               title: "Benefits Management",
               href: `/unified/benefits/${userId}`,
               icon: <HandCoins size={18} />,
