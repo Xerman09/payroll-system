@@ -50,7 +50,9 @@ function makeDefaultSetting(code: BenefitCode, name: string): BenefitSetting {
   };
 }
 
-export default function PrivateBenefitSettingsModule() {
+export default function PrivateBenefitSettingsModule({
+  embedded = false,
+}: { embedded?: boolean } = {}) {
   const [loading, setLoading] = React.useState(true);
   const [coveragesLoading, setCoveragesLoading] = React.useState(true);
 
@@ -246,9 +248,9 @@ export default function PrivateBenefitSettingsModule() {
     }
   }, [settings, load, cutoffs]);
 
-  return (
-    <DashboardLayout>
-      <div className="space-y-4">
+  const content = (
+    <>
+      <div className={embedded ? "space-y-4 max-w-7xl mx-auto w-full px-2 sm:px-4 pb-8" : "space-y-4"}>
         {/* Top: Manage Benefits (Settings) */}
         <div className="rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -364,7 +366,11 @@ export default function PrivateBenefitSettingsModule() {
           setSelectedReportBenefit(dialogBenefit);
         }}
       />
-    </DashboardLayout>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
 

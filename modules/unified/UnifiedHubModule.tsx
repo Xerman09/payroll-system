@@ -150,6 +150,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Approvals & Dispatch",
   },
   {
+    title: "Benefits Management",
+    description: "Configure SSS, PhilHealth, and Pag-IBIG cutoff settings, contributions, and benefit loans per company.",
+    href: "/unified/benefits",
+    icon: HandCoins,
+    accent: "text-teal-600 bg-teal-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
     title: "System Settings",
     description: "Configure per-company payroll rates, special holiday policy, minimum wage, and workflow.",
     href: "/unified/settings",
