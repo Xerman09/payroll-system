@@ -142,6 +142,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Approvals & Dispatch",
   },
   {
+    title: "Minimum Wage Update",
+    description: "Review affected employees and apply bulk minimum wage adjustments per company.",
+    href: "/unified/minimum-wage-update",
+    icon: PhilippinePeso,
+    accent: "text-amber-600 bg-amber-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
     title: "System Settings",
     description: "Configure per-company payroll rates, special holiday policy, minimum wage, and workflow.",
     href: "/unified/settings",

@@ -153,6 +153,11 @@ function Sidebar() {
               href: `/unified/compensation/${userId}`,
               icon: <PhilippinePeso size={18} />,
             },
+            {
+              title: "Minimum Wage Update",
+              href: `/unified/minimum-wage-update/${userId}`,
+              icon: <PhilippinePeso size={18} />,
+            },
           ],
         },
         {
