@@ -3,6 +3,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Building2,
   Calculator,
   Calendar,
   CheckCircle2,
@@ -114,6 +115,22 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     href: "/unified/payslip-dispatch",
     icon: Send,
     accent: "text-cyan-600 bg-cyan-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "User Management",
+    description: "Manage employees and register new users across all business units.",
+    href: "/unified/users",
+    icon: Users,
+    accent: "text-violet-600 bg-violet-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Department Management",
+    description: "Register departments, configure schedules, and toggle payroll inclusion per company.",
+    href: "/unified/departments",
+    icon: Building2,
+    accent: "text-sky-600 bg-sky-500/10",
     group: "Approvals & Dispatch",
   },
   {

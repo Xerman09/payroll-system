@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { hash } from "bcryptjs";
 import { resolveApiConfig, buildForwardHeaders, buildProxyUrl, parseJsonSafe, joinUrl } from "@/lib/api-helper";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +83,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing body.path" }, { status: 400 });
     }
 
+    let finalPayload = payload;
     if (path.startsWith("/items/user")) {
       const isReadOnly = await checkEmployeeReadOnly(req, config);
       if (isReadOnly) {
@@ -90,13 +92,16 @@ export async function POST(req: NextRequest) {
           { status: 403 }
         );
       }
+      if (payload && typeof payload === "object" && typeof payload.user_password === "string" && payload.user_password.trim()) {
+        const hashed = await hash(payload.user_password.trim(), 10);
+        finalPayload = { ...payload, hash_password: hashed };
+      }
     }
 
-    console.log("[employees POST payload to Directus]:", JSON.stringify(payload));
     const res = await fetch(joinUrl(BASE, path), {
       method: "POST",
       headers: buildForwardHeaders(req, config, { contentType: "application/json" }),
-      body: JSON.stringify(payload),
+      body: JSON.stringify(finalPayload),
     });
 
     const data = await parseJsonSafe(res);
@@ -130,6 +135,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Missing body.path" }, { status: 400 });
     }
 
+    let finalPayload = payload;
     if (path.startsWith("/items/user")) {
       const isReadOnly = await checkEmployeeReadOnly(req, config);
       if (isReadOnly) {
@@ -138,12 +144,16 @@ export async function PATCH(req: NextRequest) {
           { status: 403 }
         );
       }
+      if (payload && typeof payload === "object" && typeof payload.user_password === "string" && payload.user_password.trim()) {
+        const hashed = await hash(payload.user_password.trim(), 10);
+        finalPayload = { ...payload, hash_password: hashed };
+      }
     }
 
     const res = await fetch(joinUrl(BASE, path), {
       method: "PATCH",
       headers: buildForwardHeaders(req, config, { contentType: "application/json" }),
-      body: JSON.stringify(payload),
+      body: JSON.stringify(finalPayload),
     });
 
     const data = await parseJsonSafe(res);

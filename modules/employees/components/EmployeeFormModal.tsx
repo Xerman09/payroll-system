@@ -31,9 +31,22 @@ import {
   PenLine,
   Upload,
   Eraser,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  IdCard,
 } from "lucide-react";
 
-import type { Employee, Department, EmploymentStatus, BankName, UserBank } from "../types";
+import type {
+  Employee,
+  Department,
+  EmploymentStatus,
+  EmployeeType,
+  RoleLookup,
+  BankName,
+  UserBank,
+} from "../types";
+import { EmployeeIdTab } from "./id-card/EmployeeIdTab";
 import type {
   PSGCProvince,
   PSGCCityMunicipality,
@@ -54,9 +67,10 @@ interface EmployeeFormModalProps {
   employmentStatuses: EmploymentStatus[];
   onSaved: () => void;
   isReadOnly?: boolean;
+  companyId?: string;
 }
 
-type TabKey = "personal" | "ids" | "banks";
+type TabKey = "personal" | "ids" | "banks" | "id-card";
 
 const PAYROLL_PRIMARY = "bg-persian-blue-800 hover:bg-persian-blue-700 text-white";
 const PAYROLL_OUTLINE =
@@ -172,6 +186,7 @@ export default function EmployeeFormModal({
   employmentStatuses,
   onSaved,
   isReadOnly = false,
+  companyId,
 }: EmployeeFormModalProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("personal");
   const [saving, setSaving] = useState(false);
@@ -189,12 +204,16 @@ export default function EmployeeFormModal({
   const [loadingCities, setLoadingCities] = useState(false);
   const [loadingBarangays, setLoadingBarangays] = useState(false);
 
-  // Bank State
+  // Bank & Optional Lookups State
   const [bankNames, setBankNames] = useState<BankName[]>([]);
   const [userBanks, setUserBanks] = useState<UserBank[]>([]);
   const [loadingBanks, setLoadingBanks] = useState(false);
   const [newBankId, setNewBankId] = useState("");
   const [newBankAcct, setNewBankAcct] = useState("");
+  const [employeeTypes, setEmployeeTypes] = useState<EmployeeType[]>([]);
+  const [rolesList, setRolesList] = useState<RoleLookup[]>([]);
+  const [showPassword, setShowPassword] = useState(false);
+  const [genderSpecify, setGenderSpecify] = useState("");
 
   // Media (Profile Image & Signature) State
   const [profileFile, setProfileFile] = useState<File | null>(null);
@@ -247,19 +266,48 @@ export default function EmployeeFormModal({
       setSignatureRemoved(false);
       setSignatureMode("upload");
       setHasDrawnSignature(false);
+      setShowPassword(false);
 
       if (employee) {
-        setFormData(employee);
+        const rawGender = String(employee.gender ?? "").trim();
+        const isCustomGender = rawGender !== "" && rawGender !== "Male" && rawGender !== "Female";
+        setGenderSpecify(isCustomGender ? rawGender : "");
+        setFormData({
+          ...employee,
+          gender: isCustomGender ? "Other" : rawGender,
+          user_password: "",
+          role: employee.role || (employee.isAdmin === 1 || employee.isAdmin === true ? "ADMIN" : "USER"),
+        });
         setProfilePreview(resolveEmployeeAssetUrl(employee.user_image));
         setSignaturePreview(resolveEmployeeAssetUrl(employee.signature));
       } else {
+        setGenderSpecify("");
         setFormData({
           user_fname: "",
           user_lname: "",
           user_mname: "",
+          suffix_name: "",
+          nickname: "",
+          user_bday: "",
+          place_of_birth: "",
+          gender: "",
+          civil_status: "",
+          nationality: "Filipino",
+          citizenship: "Filipino",
+          blood_type: "",
+          religion: "",
+          spouse_name: "",
           user_email: "",
+          user_password: "",
           user_contact: "",
+          emergency_contact_name: "",
+          emergency_contact_number: "",
           user_position: "",
+          user_dateOfHire: "",
+          user_tags: "",
+          external_id: "",
+          role: "USER",
+          isAdmin: 0,
           is_employee: 1,
           is_deleted: 0,
         });
@@ -276,11 +324,15 @@ export default function EmployeeFormModal({
       Promise.all([
         employeeApi.fetchBankNames(),
         employee?.user_id ? employeeApi.fetchUserBanks(employee.user_id) : Promise.resolve([]),
+        employeeApi.fetchEmployeeTypes(),
+        employeeApi.fetchRoles(),
       ])
-        .then(([bn, ub]) => {
+        .then(([bn, ub, empTypes, roles]) => {
           if (mounted) {
             setBankNames(bn);
             setUserBanks(ub);
+            setEmployeeTypes(empTypes);
+            setRolesList(roles);
           }
         })
         .catch(console.error)
@@ -599,9 +651,53 @@ export default function EmployeeFormModal({
       return;
     }
 
+    const rawPassword = String(formData.user_password ?? "").trim();
+    if (!employee?.user_id && !rawPassword) {
+      toast.error("Password is required when registering a new user.");
+      setActiveTab("personal");
+      return;
+    }
+    if (rawPassword && rawPassword.length < 6) {
+      toast.error("Password must be at least 6 characters long.");
+      setActiveTab("personal");
+      return;
+    }
+
     setSaving(true);
     try {
       const payloadToSave: Partial<Employee> = { ...formData };
+
+      // Resolve custom gender if "Other" is selected
+      if (payloadToSave.gender === "Other") {
+        payloadToSave.gender = genderSpecify.trim() || "Other";
+      }
+
+      // Only send password when provided (avoids wiping existing password on edit)
+      if (!rawPassword) {
+        delete payloadToSave.user_password;
+      } else {
+        payloadToSave.user_password = rawPassword;
+      }
+
+      // Coerce numeric foreign keys cleanly
+      if (payloadToSave.user_department != null && String(payloadToSave.user_department) !== "") {
+        payloadToSave.user_department = Number(payloadToSave.user_department);
+      }
+      if (
+        payloadToSave.employment_status_id != null &&
+        String(payloadToSave.employment_status_id) !== ""
+      ) {
+        payloadToSave.employment_status_id = Number(payloadToSave.employment_status_id);
+      }
+      if (
+        payloadToSave.employee_type_id != null &&
+        String(payloadToSave.employee_type_id) !== ""
+      ) {
+        payloadToSave.employee_type_id = Number(payloadToSave.employee_type_id);
+      }
+      if (payloadToSave.role_id != null && String(payloadToSave.role_id) !== "") {
+        payloadToSave.role_id = Number(payloadToSave.role_id);
+      }
 
       // 1. Handle Profile Photo upload / removal
       if (profileFile) {
@@ -844,6 +940,23 @@ export default function EmployeeFormModal({
                             </span>
                           </span>
                           <span className="md:hidden text-sm font-medium">Banks</span>
+                        </TabsTrigger>
+
+                        <TabsTrigger
+                          value="id-card"
+                          className="group w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-left
+                            text-slate-700 dark:text-slate-200
+                            data-[state=active]:bg-persian-blue-800 data-[state=active]:text-white
+                            data-[state=active]:shadow-sm"
+                        >
+                          <IdCard className="h-4 w-4 shrink-0 opacity-80 group-data-[state=active]:opacity-100" />
+                          <span className="hidden md:flex md:flex-col md:leading-tight">
+                            <span className="text-sm font-medium">Employee ID</span>
+                            <span className="text-xs font-normal text-slate-500 group-data-[state=active]:text-white/80">
+                              Template preview &amp; export
+                            </span>
+                          </span>
+                          <span className="md:hidden text-sm font-medium">ID Card</span>
                         </TabsTrigger>
                       </TabsList>
                     </div>
@@ -1133,6 +1246,15 @@ export default function EmployeeFormModal({
                               />
                             </div>
                             <div className="space-y-2">
+                              <Label>Place of Birth</Label>
+                              <Input
+                                name="place_of_birth"
+                                value={formData.place_of_birth || ""}
+                                onChange={handleChange}
+                                placeholder="City / Province"
+                              />
+                            </div>
+                            <div className="space-y-2">
                               <Label>Gender</Label>
                               <select
                                 name="gender"
@@ -1146,6 +1268,16 @@ export default function EmployeeFormModal({
                                 <option value="Other">Other</option>
                               </select>
                             </div>
+                            {formData.gender === "Other" && (
+                              <div className="space-y-2">
+                                <Label>Specify Gender</Label>
+                                <Input
+                                  value={genderSpecify}
+                                  onChange={(e) => setGenderSpecify(e.target.value)}
+                                  placeholder="Please specify"
+                                />
+                              </div>
+                            )}
                             <div className="space-y-2">
                               <Label>Civil Status</Label>
                               <select
@@ -1159,6 +1291,7 @@ export default function EmployeeFormModal({
                                 <option value="Married">Married</option>
                                 <option value="Widowed">Widowed</option>
                                 <option value="Divorced">Divorced</option>
+                                <option value="Separated">Separated</option>
                               </select>
                             </div>
                             <div className="space-y-2">
@@ -1167,6 +1300,53 @@ export default function EmployeeFormModal({
                                 name="nationality"
                                 value={formData.nationality || ""}
                                 onChange={handleChange}
+                                placeholder="e.g. Filipino"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label>Citizenship</Label>
+                              <Input
+                                name="citizenship"
+                                value={formData.citizenship || ""}
+                                onChange={handleChange}
+                                placeholder="e.g. Filipino"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label>Blood Type</Label>
+                              <select
+                                name="blood_type"
+                                value={formData.blood_type || ""}
+                                onChange={handleChange}
+                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                              >
+                                <option value="">Select</option>
+                                <option value="A+">A+</option>
+                                <option value="A-">A-</option>
+                                <option value="B+">B+</option>
+                                <option value="B-">B-</option>
+                                <option value="AB+">AB+</option>
+                                <option value="AB-">AB-</option>
+                                <option value="O+">O+</option>
+                                <option value="O-">O-</option>
+                              </select>
+                            </div>
+                            <div className="space-y-2">
+                              <Label>Religion</Label>
+                              <Input
+                                name="religion"
+                                value={formData.religion || ""}
+                                onChange={handleChange}
+                                placeholder="e.g. Roman Catholic"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label>Spouse Name</Label>
+                              <Input
+                                name="spouse_name"
+                                value={formData.spouse_name || ""}
+                                onChange={handleChange}
+                                placeholder="If applicable"
                               />
                             </div>
                           </div>
@@ -1363,7 +1543,184 @@ export default function EmployeeFormModal({
                                 ))}
                               </select>
                             </div>
-                            <div className="md:col-span-2 rounded-lg border border-red-200/70 bg-red-50/40 dark:border-red-900/40 dark:bg-red-950/20 p-3.5 flex items-center gap-3">
+                            {employeeTypes.length > 0 && (
+                              <div className="space-y-2">
+                                <Label>Employee Type</Label>
+                                <select
+                                  name="employee_type_id"
+                                  value={formData.employee_type_id || ""}
+                                  onChange={handleChange}
+                                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                >
+                                  <option value="">Select Employee Type</option>
+                                  {employeeTypes.map((et) => (
+                                    <option key={et.id} value={et.id}>
+                                      {et.type_name || et.name || `Type #${et.id}`}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                            <div className="space-y-2">
+                              <Label>Tags</Label>
+                              <Input
+                                name="user_tags"
+                                value={formData.user_tags || ""}
+                                onChange={handleChange}
+                                placeholder="Optional tags"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label>External ID</Label>
+                              <Input
+                                name="external_id"
+                                value={formData.external_id || ""}
+                                onChange={handleChange}
+                                placeholder="Optional external employee ID"
+                              />
+                            </div>
+                          </div>
+
+                          <Separator className="my-2" />
+
+                          {/* Account Credentials & Access */}
+                          <div className="space-y-4">
+                            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-50">
+                              <ShieldCheck className="h-4 w-4 text-primary" />
+                              Account Credentials &amp; System Access
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div className="space-y-2">
+                                <Label>
+                                  Password {!employee?.user_id ? "*" : "(Leave blank to keep current)"}
+                                </Label>
+                                <div className="relative">
+                                  <Input
+                                    type={showPassword ? "text" : "password"}
+                                    name="user_password"
+                                    value={formData.user_password || ""}
+                                    onChange={handleChange}
+                                    required={!employee?.user_id}
+                                    placeholder={
+                                      employee?.user_id
+                                        ? "Enter new password to change"
+                                        : "Minimum 6 characters"
+                                    }
+                                    className="pr-10"
+                                  />
+                                  <button
+                                    type="button"
+                                    tabIndex={-1}
+                                    onClick={() => setShowPassword((prev) => !prev)}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                    title={showPassword ? "Hide password" : "Show password"}
+                                  >
+                                    {showPassword ? (
+                                      <EyeOff className="h-4 w-4" />
+                                    ) : (
+                                      <Eye className="h-4 w-4" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="space-y-2">
+                                <Label>Role (Basic)</Label>
+                                <select
+                                  name="role"
+                                  value={formData.role || "USER"}
+                                  onChange={(e) => {
+                                    const nextRole = e.target.value;
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      role: nextRole,
+                                      isAdmin: nextRole === "ADMIN" ? 1 : 0,
+                                    }));
+                                  }}
+                                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                >
+                                  <option value="USER">USER</option>
+                                  <option value="ADMIN">ADMIN</option>
+                                </select>
+                              </div>
+
+                              {rolesList.length > 0 && (
+                                <div className="space-y-2">
+                                  <Label>Role (Advanced)</Label>
+                                  <select
+                                    name="role_id"
+                                    value={formData.role_id || ""}
+                                    onChange={handleChange}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                  >
+                                    <option value="">Select Role</option>
+                                    {rolesList.map((r) => (
+                                      <option key={r.id} value={r.id}>
+                                        {r.role_name || r.name || `Role #${r.id}`}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div className="rounded-lg border bg-slate-50/70 dark:bg-slate-900/40 p-3.5 flex items-center gap-3">
+                                <Input
+                                  type="checkbox"
+                                  id="is_employee"
+                                  name="is_employee"
+                                  checked={
+                                    formData.is_employee === 1 || formData.is_employee === true
+                                  }
+                                  onChange={handleChange}
+                                  className="w-4 h-4 accent-primary"
+                                />
+                                <div>
+                                  <Label
+                                    htmlFor="is_employee"
+                                    className="font-semibold cursor-pointer"
+                                  >
+                                    Employee Account
+                                  </Label>
+                                  <p className="text-xs text-muted-foreground">
+                                    Include this user in employee rosters and payroll runs.
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="rounded-lg border bg-slate-50/70 dark:bg-slate-900/40 p-3.5 flex items-center gap-3">
+                                <Input
+                                  type="checkbox"
+                                  id="isAdmin"
+                                  name="isAdmin"
+                                  checked={formData.isAdmin === 1 || formData.isAdmin === true}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      isAdmin: checked ? 1 : 0,
+                                      role: checked ? "ADMIN" : "USER",
+                                    }));
+                                  }}
+                                  className="w-4 h-4 accent-primary"
+                                />
+                                <div>
+                                  <Label
+                                    htmlFor="isAdmin"
+                                    className="font-semibold cursor-pointer"
+                                  >
+                                    System Administrator
+                                  </Label>
+                                  <p className="text-xs text-muted-foreground">
+                                    Grants administrative privileges for this business unit.
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg border border-red-200/70 bg-red-50/40 dark:border-red-900/40 dark:bg-red-950/20 p-3.5 flex items-center gap-3">
                               <Input
                                 type="checkbox"
                                 id="is_deleted"
@@ -1584,6 +1941,17 @@ export default function EmployeeFormModal({
                           </div>
                         )}
                       </div>
+                    </TabsContent>
+
+                    {/* Employee ID Card Tab (HRM Template Renderer & Export) */}
+                    <TabsContent value="id-card" className="mt-0">
+                      {!employee?.user_id ? (
+                        <div className="rounded-xl border bg-white p-8 shadow-sm dark:bg-slate-950 text-center text-sm text-muted-foreground">
+                          Please save the employee first to generate and export their Employee ID card.
+                        </div>
+                      ) : (
+                        <EmployeeIdTab employee={employee} companyId={companyId} />
+                      )}
                     </TabsContent>
                   </div>
                 </div>

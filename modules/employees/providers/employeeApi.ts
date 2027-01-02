@@ -1,4 +1,12 @@
-import type { Employee, Department, EmploymentStatus, BankName, UserBank } from "../types";
+import type {
+  Employee,
+  Department,
+  EmploymentStatus,
+  EmployeeType,
+  RoleLookup,
+  BankName,
+  UserBank,
+} from "../types";
 
 const BASE_API = "/api/employees";
 const BATCH_SIZE = 100;
@@ -210,6 +218,22 @@ export async function deleteEmployee(userId: number): Promise<void> {
 
 export async function fetchBankNames(): Promise<BankName[]> {
   return fetchAllInBatches<BankName>("/items/bank_names");
+}
+
+export async function fetchEmployeeTypes(): Promise<EmployeeType[]> {
+  try {
+    return await fetchAllInBatches<EmployeeType>("/items/employee_type");
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchRoles(): Promise<RoleLookup[]> {
+  try {
+    return await fetchAllInBatches<RoleLookup>("/items/role");
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchUserBanks(userId: number): Promise<UserBank[]> {

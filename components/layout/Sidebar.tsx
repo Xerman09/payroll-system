@@ -121,7 +121,7 @@ function Sidebar() {
     if (isUnifiedMode) {
       return [
         {
-          panel: "Unified Workspace",
+          panel: "Overview",
           items: [
             {
               title: "Dashboard",
@@ -133,6 +133,11 @@ function Sidebar() {
               href: "/unified",
               icon: <Home size={18} />,
             },
+          ],
+        },
+        {
+          panel: "Payroll",
+          items: [
             {
               title: "Payroll Run",
               href: `/unified/payroll-run/${userId}`,
@@ -148,6 +153,16 @@ function Sidebar() {
               href: `/unified/payroll-checking/${userId}`,
               icon: <FileSearch size={18} />,
             },
+            {
+              title: "Payslip Dispatch",
+              href: `/unified/payslip-dispatch/${userId}`,
+              icon: <Send size={18} />,
+            },
+          ],
+        },
+        {
+          panel: "Approvals",
+          items: [
             {
               title: "Attendance Approval",
               href: `/unified/attendance-approval/${userId}`,
@@ -173,20 +188,10 @@ function Sidebar() {
               href: `/unified/undertime-approval/${userId}`,
               icon: <CheckCircle2 size={18} />,
             },
-            {
-              title: "Payslip Dispatch",
-              href: `/unified/payslip-dispatch/${userId}`,
-              icon: <Send size={18} />,
-            },
-            {
-              title: "Settings",
-              href: `/unified/settings/${userId}`,
-              icon: <Settings size={18} />,
-            },
           ],
         },
         {
-          panel: "Unified Reports",
+          panel: "Reports",
           items: [
             {
               title: "Unified Reports",
@@ -218,6 +223,26 @@ function Sidebar() {
                   href: `/unified/employee-salary/${userId}`,
                 },
               ],
+            },
+          ],
+        },
+        {
+          panel: "Administration",
+          items: [
+            {
+              title: "User Management",
+              href: `/unified/users/${userId}`,
+              icon: <Users size={18} />,
+            },
+            {
+              title: "Department Management",
+              href: `/unified/departments/${userId}`,
+              icon: <Building2 size={18} />,
+            },
+            {
+              title: "Settings",
+              href: `/unified/settings/${userId}`,
+              icon: <Settings size={18} />,
             },
           ],
         },
