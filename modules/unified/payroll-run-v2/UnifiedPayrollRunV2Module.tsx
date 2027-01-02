@@ -103,7 +103,7 @@ function toComputedLine(
   row: PayrollRunV2EmployeeRow,
   cutoff: PayrollRunV2CutoffOption | null
 ): PayrollComputedLine {
-  const hourlyRate = Math.round((row.daily_rate / 8) * 100) / 100;
+  const hourlyRate = row.hourly_rate ?? Math.round((row.daily_rate / 8) * 100) / 100;
   return {
     user_id: row.user_id,
     employee_name: row.employee_name,
@@ -774,7 +774,10 @@ export default function UnifiedPayrollRunV2Module() {
                     <TableHead className="min-w-[180px]">Company</TableHead>
                     <TableHead className="min-w-[160px]">Department</TableHead>
                     <TableHead className="min-w-[160px]">Position</TableHead>
-                    <TableHead className="min-w-[140px] text-right">Monthly Salary</TableHead>
+                    <TableHead className="min-w-[130px] text-right">Monthly Salary</TableHead>
+                    <TableHead className="min-w-[120px] text-right">Cutoff</TableHead>
+                    <TableHead className="min-w-[120px] text-right">Daily</TableHead>
+                    <TableHead className="min-w-[115px] text-right">Per Hour</TableHead>
                     <TableHead className="w-[100px] text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -789,12 +792,15 @@ export default function UnifiedPayrollRunV2Module() {
                         <TableCell><Skeleton className="h-4 w-28" /></TableCell>
                         <TableCell><Skeleton className="h-4 w-28" /></TableCell>
                         <TableCell className="text-right"><Skeleton className="h-4 w-24 ml-auto" /></TableCell>
+                        <TableCell className="text-right"><Skeleton className="h-4 w-20 ml-auto" /></TableCell>
+                        <TableCell className="text-right"><Skeleton className="h-4 w-20 ml-auto" /></TableCell>
+                        <TableCell className="text-right"><Skeleton className="h-4 w-16 ml-auto" /></TableCell>
                         <TableCell className="text-right"><Skeleton className="h-8 w-16 ml-auto" /></TableCell>
                       </TableRow>
                     ))
                   ) : paginatedRows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
+                      <TableCell colSpan={11} className="py-12 text-center text-sm text-muted-foreground">
                         {search.trim() || holdFilter !== "ALL"
                           ? "No employees match your current filter."
                           : "No active employees found across connected companies."}
@@ -896,6 +902,45 @@ export default function UnifiedPayrollRunV2Module() {
                               <span className="text-xs font-normal text-muted-foreground">
                                 ₱0.00
                               </span>
+                            )}
+                          </TableCell>
+                          <TableCell
+                            className={cn(
+                              "text-right font-mono text-sm tabular-nums",
+                              row.on_hold && "text-muted-foreground"
+                            )}
+                            title="Monthly Salary ÷ 2"
+                          >
+                            {row.cutoff_rate > 0 ? (
+                              formatPeso(row.cutoff_rate)
+                            ) : (
+                              <span className="text-xs text-muted-foreground">₱0.00</span>
+                            )}
+                          </TableCell>
+                          <TableCell
+                            className={cn(
+                              "text-right font-mono text-sm tabular-nums",
+                              row.on_hold && "text-muted-foreground"
+                            )}
+                            title={`(Monthly × 12) ÷ ${row.annual_working_days} working days/yr`}
+                          >
+                            {row.daily_rate > 0 ? (
+                              formatPeso(row.daily_rate)
+                            ) : (
+                              <span className="text-xs text-muted-foreground">₱0.00</span>
+                            )}
+                          </TableCell>
+                          <TableCell
+                            className={cn(
+                              "text-right font-mono text-sm tabular-nums",
+                              row.on_hold && "text-muted-foreground"
+                            )}
+                            title="Daily Rate ÷ 8 hrs"
+                          >
+                            {row.hourly_rate > 0 ? (
+                              formatPeso(row.hourly_rate)
+                            ) : (
+                              <span className="text-xs text-muted-foreground">₱0.00</span>
                             )}
                           </TableCell>
                           <TableCell className="text-right">
