@@ -12,6 +12,7 @@ import {
   Clock,
   FileSearch,
   FileText,
+  GraduationCap,
   HandCoins,
   Layers,
   LayoutDashboard,
@@ -147,6 +148,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     href: "/unified/minimum-wage-update",
     icon: PhilippinePeso,
     accent: "text-amber-600 bg-amber-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
+    title: "Salary Grade Registration",
+    description: "Register salary grades, manage grade steps, and maintain salary schedules per company.",
+    href: "/unified/salary-grade-registration",
+    icon: GraduationCap,
+    accent: "text-indigo-600 bg-indigo-500/10",
     group: "Approvals & Dispatch",
   },
   {
