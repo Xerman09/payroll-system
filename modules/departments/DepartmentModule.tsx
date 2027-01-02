@@ -37,7 +37,17 @@ import DepartmentScheduleModal, {
   formatScheduleTime12h,
 } from "./components/DepartmentScheduleModal";
 
-export function DepartmentModule() {
+export interface DepartmentModuleProps {
+  embedded?: boolean;
+  title?: string;
+  openCreateSignal?: number;
+}
+
+export function DepartmentModule({
+  embedded = false,
+  title = "Department Management",
+  openCreateSignal = 0,
+}: DepartmentModuleProps = {}) {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [totalItems, setTotalItems] = useState<number>(0);
   
@@ -196,6 +206,17 @@ export function DepartmentModule() {
     setFormModalOpen(true);
   };
 
+  useEffect(() => {
+    if (openCreateSignal > 0) {
+      if (isReadOnly) {
+        toast.error("Department management is in read-only mode. Adding departments is disabled.");
+        return;
+      }
+      setSelectedDept(null);
+      setFormModalOpen(true);
+    }
+  }, [openCreateSignal, isReadOnly]);
+
   const openEditModal = (dept: Department) => {
     setSelectedDept(dept);
     setFormModalOpen(true);
@@ -229,16 +250,16 @@ export function DepartmentModule() {
     }
   };
 
-  return (
-    <DashboardLayout>
-      <div className="flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6">
+  const content = (
+    <>
+      <div className={embedded ? "flex-1 space-y-6 max-w-7xl mx-auto w-full px-2 sm:px-4 pb-8" : "flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6"}>
         {/* Header section */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                <Building2 className="h-7 w-7 text-primary" />
-                Department Management
+              <h1 className={embedded ? "text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2" : "text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2"}>
+                <Building2 className={embedded ? "h-6 w-6 text-primary" : "h-7 w-7 text-primary"} />
+                {title}
               </h1>
               {isReadOnly && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
@@ -249,7 +270,7 @@ export function DepartmentModule() {
             <p className="text-sm text-gray-500 dark:text-gray-400">
               {isReadOnly
                 ? "Department management is in read-only mode. Adding, editing, and deleting records are restricted."
-                : "Manage and organize company departments and hierarchical divisions."}
+                : "Manage and organize company departments, schedules, and payroll inclusion."}
             </p>
           </div>
           {!isReadOnly && (
@@ -516,6 +537,10 @@ export function DepartmentModule() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </DashboardLayout>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
