@@ -52,7 +52,9 @@ function makeDefaultSetting(code: BenefitCode, name: string): BenefitSetting {
   };
 }
 
-export default function GovernmentBenefitSettingsModule() {
+export default function GovernmentBenefitSettingsModule({
+  embedded = false,
+}: { embedded?: boolean } = {}) {
   const [loading, setLoading] = React.useState(true);
   const [coveragesLoading, setCoveragesLoading] = React.useState(true);
 
@@ -246,9 +248,9 @@ export default function GovernmentBenefitSettingsModule() {
     }
   }, [settings, load, cutoffs]);
 
-  return (
-    <DashboardLayout>
-      <div className="space-y-5">
+  const content = (
+    <>
+      <div className={embedded ? "space-y-5 max-w-7xl mx-auto w-full px-2 sm:px-4 pb-8" : "space-y-5"}>
         {/* Main Header Card */}
         <div className="rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 shadow-sm space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -434,7 +436,11 @@ export default function GovernmentBenefitSettingsModule() {
           setSelectedReportBenefit(dialogBenefit);
         }}
       />
-    </DashboardLayout>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
 

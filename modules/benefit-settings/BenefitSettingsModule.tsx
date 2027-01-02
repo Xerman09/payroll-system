@@ -8,7 +8,7 @@ import { fetchGeneralSetting } from "./providers/benefitApi";
 import PrivateBenefitSettingsModule from "./PrivateBenefitSettingsModule";
 import GovernmentBenefitSettingsModule from "./government/GovernmentBenefitSettingsModule";
 
-export default function BenefitSettingsModule() {
+export default function BenefitSettingsModule({ embedded = false }: { embedded?: boolean } = {}) {
   const [industryLoading, setIndustryLoading] = React.useState(true);
   const [industry, setIndustry] = React.useState<string | null>(null);
 
@@ -38,34 +38,33 @@ export default function BenefitSettingsModule() {
   }, []);
 
   if (industryLoading) {
-    return (
-      <DashboardLayout>
-        <div className="space-y-4 p-2">
-          <div className="rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 shadow-sm space-y-4">
-            <div className="flex justify-between items-center">
-              <div className="space-y-2">
-                <Skeleton className="h-6 w-48" />
-                <Skeleton className="h-4 w-96" />
-              </div>
-              <Skeleton className="h-9 w-28" />
+    const loader = (
+      <div className={embedded ? "space-y-4 px-2 sm:px-4 pb-8 max-w-7xl mx-auto w-full" : "space-y-4 p-2"}>
+        <div className="rounded-xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 shadow-sm space-y-4">
+          <div className="flex justify-between items-center">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-4 w-96" />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
-              <Skeleton className="h-48 w-full rounded-xl" />
-              <Skeleton className="h-48 w-full rounded-xl" />
-              <Skeleton className="h-48 w-full rounded-xl" />
-            </div>
+            <Skeleton className="h-9 w-28" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+            <Skeleton className="h-48 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
           </div>
         </div>
-      </DashboardLayout>
+      </div>
     );
+    return embedded ? loader : <DashboardLayout>{loader}</DashboardLayout>;
   }
 
   // If payroll_industry is 'Government', hide the current module and render the new Government Benefit Management Module
   const isGovernment = industry?.toLowerCase() === "government";
 
   if (isGovernment) {
-    return <GovernmentBenefitSettingsModule />;
+    return <GovernmentBenefitSettingsModule embedded={embedded} />;
   }
 
-  return <PrivateBenefitSettingsModule />;
+  return <PrivateBenefitSettingsModule embedded={embedded} />;
 }

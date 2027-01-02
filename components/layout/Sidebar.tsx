@@ -158,6 +158,11 @@ function Sidebar() {
               href: `/unified/minimum-wage-update/${userId}`,
               icon: <PhilippinePeso size={18} />,
             },
+            {
+              title: "Benefits Management",
+              href: `/unified/benefits/${userId}`,
+              icon: <HandCoins size={18} />,
+            },
           ],
         },
         {
