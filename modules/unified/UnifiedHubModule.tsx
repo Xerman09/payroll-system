@@ -216,6 +216,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Unified Reports",
   },
   {
+    title: "Overtime Report",
+    description: "Review and export employee overtime hours and pay reports per company.",
+    href: "/unified/overtime-report",
+    icon: Clock,
+    accent: "text-amber-600 bg-amber-500/10",
+    group: "Unified Reports",
+  },
+  {
     title: "Employee Cutoff Summary",
     description: "Consolidated cutoff earnings and deductions summary per employee.",
     href: "/unified/employee-cutoff",
