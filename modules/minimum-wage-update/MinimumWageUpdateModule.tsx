@@ -98,7 +98,15 @@ function formatPhp(amount: number): string {
   })}`;
 }
 
-export function MinimumWageUpdateModule() {
+export function MinimumWageUpdateModule({
+  embedded = false,
+  companyName,
+  settingsHref,
+}: {
+  embedded?: boolean;
+  companyName?: string;
+  settingsHref?: string;
+} = {}) {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<{
@@ -312,15 +320,15 @@ export function MinimumWageUpdateModule() {
   const countForRate = (rate: number) =>
     employees.filter((e) => Math.abs(e.current_daily_wage - rate) <= 0.005).length;
 
-  return (
-    <DashboardLayout>
-      <div className="flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6">
+  const content = (
+    <>
+      <div className={embedded ? "flex-1 space-y-6 max-w-7xl mx-auto w-full px-2 sm:px-4 pb-8" : "flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6"}>
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
           <div className="space-y-1">
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-              <TrendingUp className="h-7 w-7 text-primary" />
-              Minimum Wage Adjustment
+            <h1 className={embedded ? "text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2" : "text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2"}>
+              <TrendingUp className={embedded ? "h-6 w-6 text-primary" : "h-7 w-7 text-primary"} />
+              {companyName ? `${companyName} — Minimum Wage Adjustment` : "Minimum Wage Adjustment"}
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
               Review employees on previous or below-minimum daily rates and upgrade all of them to the new active minimum wage in one click.
@@ -328,7 +336,7 @@ export function MinimumWageUpdateModule() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm" className="h-9 gap-1.5">
-              <Link href={`/settings/${userIdForSettings}?tab=payroll-settings`}>
+              <Link href={settingsHref || `/settings/${userIdForSettings}?tab=payroll-settings`}>
                 <Settings className="h-4 w-4" />
                 Minimum Wage Setup
               </Link>
@@ -718,6 +726,10 @@ export function MinimumWageUpdateModule() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </DashboardLayout>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
