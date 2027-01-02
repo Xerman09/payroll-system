@@ -79,6 +79,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Approvals & Dispatch",
   },
   {
+    title: "Edit Attendance",
+    description: "Manually adjust employee time-in/out timestamps, lunch, and break logs per company.",
+    href: "/unified/edit-attendance",
+    icon: Clock,
+    accent: "text-orange-600 bg-orange-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
     title: "Change Request Approval",
     description: "Review and approve employee attendance change requests with attachments.",
     href: "/unified/change-requests",
