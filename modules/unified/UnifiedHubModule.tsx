@@ -158,6 +158,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Approvals & Dispatch",
   },
   {
+    title: "COOP",
+    description: "Manage cooperative member savings, loans, and amortizations per company.",
+    href: "/unified/coop",
+    icon: PiggyBank,
+    accent: "text-pink-600 bg-pink-500/10",
+    group: "Approvals & Dispatch",
+  },
+  {
     title: "System Settings",
     description: "Configure per-company payroll rates, special holiday policy, minimum wage, and workflow.",
     href: "/unified/settings",

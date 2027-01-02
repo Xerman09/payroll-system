@@ -24,7 +24,13 @@ import LoansTab from "./components/LoansTab";
 import { useRef } from "react";
 import { PrintPreviewModal } from "./components/modals/PrintPreviewModal";
 
-export function CoopManagementModule() {
+export function CoopManagementModule({
+  embedded = false,
+  companyName,
+}: {
+  embedded?: boolean;
+  companyName?: string;
+} = {}) {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => {
     const tabParam = searchParams?.get("tab");
@@ -78,14 +84,13 @@ export function CoopManagementModule() {
     setIsPreviewOpen(true);
   };
 
-  return (
-    <DashboardLayout>
-      <div className="p-6 max-w-7xl mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
-              COOP Management
-            </h1>
+  const content = (
+    <div className={embedded ? "px-2 sm:px-4 pb-8 max-w-7xl mx-auto space-y-6" : "p-6 max-w-7xl mx-auto space-y-6"}>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
+            {companyName ? `${companyName} — COOP Management` : "COOP Management"}
+          </h1>
             <p className="text-sm text-muted-foreground mt-1">
               {activeTab === "savings"
                 ? "Manage employee savings records and collections."
@@ -231,8 +236,11 @@ export function CoopManagementModule() {
               statusFilter={statusFilter}
             />
           </CardContent>
-        </Card>
-      </div>
-    </DashboardLayout>
+      </Card>
+    </div>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
