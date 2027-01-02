@@ -6,6 +6,7 @@ import {
   PAYROLL_EXCLUDED_DEPARTMENTS_KEY,
   parseExcludedDepartmentIds,
 } from "@/lib/payroll-departments";
+import { computeAnnualWorkingDays } from "@/lib/working-days";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,7 +87,10 @@ export interface PayrollRunV2EmployeeRow {
   department_name: string;
   position: string;
   monthly_salary: number;
+  cutoff_rate: number;
   daily_rate: number;
+  hourly_rate: number;
+  annual_working_days: number;
   working_days_per_month: number;
   payment_method: "BANK" | "CASH";
   rate_source: "WAGE_PROFILE" | "LATEST_PAYROLL" | "NONE";
@@ -222,6 +226,15 @@ async function fetchCompanyData(
     const excludedDeptIds = parseExcludedDepartmentIds(
       settingsMap.get(PAYROLL_EXCLUDED_DEPARTMENTS_KEY)
     );
+
+    const configuredAnnualDays = toNum(settingsMap.get("payroll_annual_working_days"));
+    const annualWorkingDays =
+      configuredAnnualDays > 0
+        ? configuredAnnualDays
+        : computeAnnualWorkingDays(
+            settingsMap.get("payroll_working_days_year"),
+            settingsMap.get("payroll_workweek_days")
+          ).totalWorkingDays;
 
     const deptMap = new Map<number, string>();
     const activePayrollDeptIds = new Set<number>();
@@ -405,9 +418,15 @@ async function fetchCompanyData(
 
       if (monthly <= 0 && daily > 0) {
         monthly = Math.round(daily * workingDays * 100) / 100;
-      } else if (daily <= 0 && monthly > 0) {
-        daily = Math.round((monthly / workingDays) * 100) / 100;
       }
+
+      const monthlyRounded = Math.round(monthly * 100) / 100;
+      const cutoffRate = Math.round((monthlyRounded / 2) * 100) / 100;
+      const computedDailyRate =
+        monthlyRounded > 0 && annualWorkingDays > 0
+          ? Math.round(((monthlyRounded * 12) / annualWorkingDays) * 100) / 100
+          : Math.round(daily * 100) / 100;
+      const hourlyRate = Math.round((computedDailyRate / 8) * 100) / 100;
 
       rows.push({
         row_key: `${company.id}-${uid}`,
@@ -422,8 +441,11 @@ async function fetchCompanyData(
         department_id: deptId,
         department_name: deptName,
         position,
-        monthly_salary: Math.round(monthly * 100) / 100,
-        daily_rate: Math.round(daily * 100) / 100,
+        monthly_salary: monthlyRounded,
+        cutoff_rate: cutoffRate,
+        daily_rate: computedDailyRate,
+        hourly_rate: hourlyRate,
+        annual_working_days: annualWorkingDays,
         working_days_per_month: workingDays,
         payment_method: w?.payment || "CASH",
         rate_source: rateSource,
