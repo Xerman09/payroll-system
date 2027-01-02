@@ -8,6 +8,18 @@ export interface EmploymentStatus {
   status_name: string;
 }
 
+export interface EmployeeType {
+  id: number;
+  type_name?: string;
+  name?: string;
+}
+
+export interface RoleLookup {
+  id: number;
+  role_name?: string;
+  name?: string;
+}
+
 export interface Employee {
   user_id?: number;
   user_email?: string | null;
@@ -27,6 +39,7 @@ export interface Employee {
   user_tin?: string | null;
   user_position?: string | null;
   employment_status_id?: number | null;
+  employee_type_id?: number | null;
   user_dateOfHire?: string | null;
   user_tags?: string | null;
   user_bday?: string | null;

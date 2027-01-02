@@ -24,7 +24,19 @@ import * as employeeApi from "./providers/employeeApi";
 import EmployeeTable from "./components/EmployeeTable";
 import EmployeeFormModal from "./components/EmployeeFormModal";
 
-export function EmployeeModule() {
+export interface EmployeeModuleProps {
+  embedded?: boolean;
+  title?: string;
+  addButtonLabel?: string;
+  openRegisterSignal?: number;
+}
+
+export function EmployeeModule({
+  embedded = false,
+  title = "Employee Management",
+  addButtonLabel = "Add Employee",
+  openRegisterSignal = 0,
+}: EmployeeModuleProps = {}) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [totalEmployees, setTotalEmployees] = useState<number>(0);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -127,6 +139,17 @@ export function EmployeeModule() {
     setFormModalOpen(true);
   };
 
+  useEffect(() => {
+    if (openRegisterSignal > 0) {
+      if (isReadOnly) {
+        toast.error("Employee management is in read-only mode. Adding employees is disabled.");
+        return;
+      }
+      setSelectedEmployee(null);
+      setFormModalOpen(true);
+    }
+  }, [openRegisterSignal, isReadOnly]);
+
   const openEditModal = (emp: Employee) => {
     setSelectedEmployee(emp);
     setFormModalOpen(true);
@@ -160,16 +183,16 @@ export function EmployeeModule() {
     }
   };
 
-  return (
-    <DashboardLayout>
-      <div className="flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6">
+  const content = (
+    <>
+      <div className={embedded ? "flex-1 space-y-6 max-w-7xl mx-auto w-full px-2 sm:px-4 pb-8" : "flex-1 space-y-6 max-w-7xl mx-auto w-full pt-6"}>
         {/* Header section */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                <Users className="h-7 w-7 text-primary" />
-                Employee Management
+              <h1 className={embedded ? "text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2" : "text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2"}>
+                <Users className={embedded ? "h-6 w-6 text-primary" : "h-7 w-7 text-primary"} />
+                {title}
               </h1>
               {isReadOnly && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
@@ -180,12 +203,12 @@ export function EmployeeModule() {
             <p className="text-sm text-gray-500 dark:text-gray-400">
               {isReadOnly
                 ? "Employee management is in read-only mode. Adding, editing, and deleting records are restricted."
-                : "Manage and organize employee records."}
+                : "Manage and organize employee records and user registrations."}
             </p>
           </div>
           {!isReadOnly && (
             <Button onClick={openCreateModal}>
-              <Plus className="mr-2 h-4 w-4" /> Add Employee
+              <Plus className="mr-2 h-4 w-4" /> {addButtonLabel}
             </Button>
           )}
         </div>
@@ -317,6 +340,10 @@ export function EmployeeModule() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </DashboardLayout>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <DashboardLayout>{content}</DashboardLayout>;
 }
