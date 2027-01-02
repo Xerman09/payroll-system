@@ -224,6 +224,14 @@ const UNIFIED_MODULES: UnifiedModuleCard[] = [
     group: "Unified Reports",
   },
   {
+    title: "Undertime Report",
+    description: "Review and export employee undertime minutes and deduction reports per company.",
+    href: "/unified/undertime-report",
+    icon: Clock,
+    accent: "text-orange-600 bg-orange-500/10",
+    group: "Unified Reports",
+  },
+  {
     title: "Employee Cutoff Summary",
     description: "Consolidated cutoff earnings and deductions summary per employee.",
     href: "/unified/employee-cutoff",
